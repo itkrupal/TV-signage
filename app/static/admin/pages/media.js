@@ -1,0 +1,215 @@
+import { html, useState, useEffect, useRef, useApi, GET, POST, PATCH, DEL, Icon, Button, Card, Badge, PageHead, Spinner, Select,
+  Field, Input, Modal, Empty, Tabs, toast, confirmDialog, bytes, dur, dateTime } from "../lib.js";
+
+const CATS = [["", "All categories"], ["images", "Images"], ["videos", "Videos"], ["banners", "Banners"], ["backgrounds", "Backgrounds"], ["audio", "Audio / music"]];
+
+export function MediaLibrary({ route }) {
+  const [tab, setTab] = useState("library");
+  return html`
+    <${PageHead} title="Media Library" subtitle="Images, videos and music stored on this PC. Files never leave the local network."/>
+    <${Tabs} value=${tab} onChange=${setTab} tabs=${[["library", "Library", "media"], ["browse", "Browse folders", "folder"]]}/>
+    ${tab === "library" ? html`<${Library}/>` : html`<${Browser}/>`}`;
+}
+
+function Library() {
+  const [q, setQ] = useState({ search: "", kind: "", category: "", status: "", sort: "" });
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
+  const { data, reload } = useApi(`/api/media?${qs}`, []);
+  const [detail, setDetail] = useState(null);
+  const [showUpload, setShowUpload] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(new Set());
+  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const endSelect = () => { setSelecting(false); setSel(new Set()); };
+  const bulkDelete = async () => {
+    const chosen = items.filter((m) => sel.has(m.id));
+    const used = chosen.filter((m) => m.used_in);
+    const ok = await confirmDialog({ title: `Delete ${chosen.length} file${chosen.length > 1 ? "s" : ""}?`, danger: true, confirm: "Delete files",
+      message: `${chosen.length} file${chosen.length > 1 ? "s" : ""} will be permanently deleted from disk.` + (used.length
+        ? ` ${used.length} of them ${used.length > 1 ? "are" : "is"} used in playlists (${used.map((m) => m.title).slice(0, 4).join(", ")}${used.length > 4 ? "…" : ""}); those playlist items are removed too.` : "") });
+    if (!ok) return;
+    const r = await POST("/api/media/delete", { ids: [...sel], force: true });
+    toast(`Deleted ${r.deleted.length} file${r.deleted.length === 1 ? "" : "s"}`);
+    endSelect(); reload();
+  };
+  const scan = async () => {
+    const r = await POST("/api/media/scan");
+    toast(`Scan complete: ${r.added} added, ${r.missing} missing${r.invalid.length ? `, ${r.invalid.length} invalid` : ""}`, r.invalid.length ? "warn" : "ok");
+    reload();
+  };
+  const items = data?.items || [];
+  return html`
+    <div class="toolbar">
+      <div class="search"><${Icon} name="search" size=${16}/><input class="input" placeholder="Search title, file name or tag" value=${q.search}
+        onInput=${(e) => setQ({ ...q, search: e.target.value })}/></div>
+      <div style="width:140px"><${Select} value=${q.kind} onChange=${(v) => setQ({ ...q, kind: v })} options=${[["", "All types"], ["image", "Images"], ["video", "Videos"], ["audio", "Audio"]]}/></div>
+      <div style="width:160px"><${Select} value=${q.category} onChange=${(v) => setQ({ ...q, category: v })} options=${CATS}/></div>
+      <div style="width:140px"><${Select} value=${q.status} onChange=${(v) => setQ({ ...q, status: v })} options=${[["", "Any status"], ["ok", "Available"], ["missing", "Missing"]]}/></div>
+      <div style="width:140px"><${Select} value=${q.sort} onChange=${(v) => setQ({ ...q, sort: v })} options=${[["", "Newest"], ["oldest", "Oldest"], ["name", "Name"], ["size", "Largest"]]}/></div>
+      <div class="spacer"/>
+      ${selecting ? html`<${Button} onClick=${endSelect}>Cancel</${Button}>`
+        : html`<${Button} icon="check" onClick=${() => setSelecting(true)} disabled=${!items.length}>Select</${Button}>
+          <${Button} icon="refresh" onClick=${scan}>Rescan folders</${Button}>
+          <${Button} kind="primary" icon="upload" onClick=${() => setShowUpload(true)}>Upload media</${Button}>`}
+    </div>
+    ${selecting ? html`<div class="select-bar"><b>${sel.size} selected</b>
+      <button class="link" onClick=${() => setSel(new Set(items.map((m) => m.id)))}>Select all ${items.length}</button>
+      ${sel.size ? html`<button class="link" onClick=${() => setSel(new Set())}>Clear</button>` : null}
+      <div class="spacer"/><${Button} kind="danger" icon="trash" disabled=${!sel.size} onClick=${bulkDelete}>Delete${sel.size ? ` ${sel.size}` : ""}</${Button}></div>` : null}
+    ${!data ? html`<${Spinner}/>` : items.length === 0 ? html`<div class="card"><${Empty} icon="media" title="No media found"
+      action=${html`<${Button} kind="primary" icon="upload" onClick=${() => setShowUpload(true)}>Upload media</${Button}>`}>
+      Upload images or videos, or copy files into the media folders and press “Rescan folders”.</${Empty}></div>`
+    : html`<div class="media-grid ${selecting ? "selecting" : ""}">${items.map((m) => html`<${Tile} key=${m.id} m=${m} selectable=${selecting}
+        selected=${sel.has(m.id)} onClick=${() => selecting ? toggle(m.id) : setDetail(m.id)}/>`)}</div>`}
+    ${showUpload ? html`<${UploadModal} onClose=${(changed) => { setShowUpload(false); if (changed) reload(); }}/>` : null}
+    ${detail ? html`<${MediaDetail} id=${detail} onClose=${(changed) => { setDetail(null); if (changed) reload(); }}/>` : null}`;
+}
+
+export function Tile({ m, onClick, selected, selectable }) {
+  return html`<div class="tile ${selected ? "sel" : ""}" onClick=${onClick}>
+    ${selectable ? html`<span class="tick ${selected ? "on" : ""}">${selected ? html`<${Icon} name="check" size=${14}/>` : null}</span>` : null}
+    <div class="th"><img src=${m.thumb} loading="lazy" alt=""/>
+      <span class="kind"><${Icon} name=${m.kind} size=${12}/>${m.format}</span>
+      ${(m.kind === "video" || m.kind === "audio") && m.duration ? html`<span class="dur">${dur(m.duration)}</span>` : null}
+      ${m.status === "missing" ? html`<span class="flag"><${Badge} kind="danger">Missing</${Badge}></span>`
+        : m.warnings?.length ? html`<span class="flag" title=${m.warnings.join("\n")}><${Badge} kind="warn">Check</${Badge}></span>` : null}
+      ${selected && !selectable ? html`<span class="check"><${Icon} name="check" size=${14}/></span>` : null}</div>
+    <div class="meta"><b title=${m.title}>${m.title}</b>
+      <span>${m.width && m.height ? `${m.width}×${m.height}` : m.kind === "audio" ? (m.codec || "audio").toUpperCase() : "—"} · ${bytes(m.size)}${m.used_in ? ` · in ${m.used_in} playlist item${m.used_in > 1 ? "s" : ""}` : ""}</span></div></div>`;
+}
+
+function UploadModal({ onClose }) {
+  const [over, setOver] = useState(false);
+  const [category, setCategory] = useState("");
+  const [rows, setRows] = useState([]);
+  const [changed, setChanged] = useState(false);
+  const input = useRef(null);
+  const upload = (file) => new Promise((resolve) => {
+    const id = Math.random().toString(36).slice(2);
+    setRows((r) => [...r, { id, name: file.name, size: file.size, pct: 0, state: "uploading" }]);
+    const xhr = new XMLHttpRequest();
+    const qs = new URLSearchParams({ filename: file.name, ...(category ? { category } : {}) });
+    xhr.open("PUT", `/api/media/upload?${qs}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => setRows((r) => r.map((x) => x.id === id ? { ...x, pct: e.loaded / e.total * 100 } : x));
+    xhr.onload = () => {
+      let msg = "";
+      try { msg = JSON.parse(xhr.responseText).error; } catch {}
+      const ok = xhr.status >= 200 && xhr.status < 300;
+      setRows((r) => r.map((x) => x.id === id ? { ...x, pct: 100, state: ok ? "done" : "error", error: msg } : x));
+      if (ok) setChanged(true);
+      resolve();
+    };
+    xhr.onerror = () => { setRows((r) => r.map((x) => x.id === id ? { ...x, state: "error", error: "Network error" } : x)); resolve(); };
+    xhr.send(file);
+  });
+  const handle = async (files) => { for (const f of files) await upload(f); }; // sequential keeps disk + CPU calm
+  return html`<${Modal} title="Upload media" wide onClose=${() => onClose(changed)} footer=${html`<${Button} kind="primary" onClick=${() => onClose(changed)}>Done</${Button}>`}>
+    <div class="form cols2" style="margin-bottom:14px">
+      <${Field} label="Category" hint="Leave on automatic to sort images and videos"><${Select} value=${category} onChange=${setCategory}
+        options=${[["", "Automatic"], ["images", "Images"], ["videos", "Videos"], ["banners", "Banners"], ["backgrounds", "Backgrounds"], ["audio", "Audio / music"]]}/></${Field}>
+      <div class="callout info small"><${Icon} name="info"/><div>Best results: <b>JPG/PNG/WebP</b> images at 3840×2160 and <b>MP4 (H.264)</b> video up to 4K 30 fps.</div></div>
+    </div>
+    <div class="dropzone ${over ? "over" : ""}" onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
+      onDrop=${(e) => { e.preventDefault(); setOver(false); handle([...e.dataTransfer.files]); }}>
+      <${Icon} name="upload" size=${28}/><p><b>Drop files here</b> or <a href="#" onClick=${(e) => { e.preventDefault(); input.current.click(); }}>browse</a></p>
+      <p class="small">JPG, PNG, WebP, GIF, MP4, WebM, MOV, MP3, M4A, AAC, OGG, WAV, FLAC · files are checked for type and integrity on upload</p>
+      <input ref=${input} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.m4v,.webm,.mov,.mkv,.mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac" style="display:none"
+        onChange=${(e) => handle([...e.target.files])}/></div>
+    <div class="uploads">${rows.map((r) => html`<div class="upload-row" key=${r.id}><div><b>${r.name}</b> <span class="muted">${bytes(r.size)}</span>
+      ${r.error ? html`<div class="danger-t small">${r.error}</div>` : null}</div>
+      <div class="meter ${r.state === "error" ? "danger" : "ok"}"><i style=${`width:${r.pct}%`}/></div>
+      <span class="small ${r.state === "done" ? "ok-t" : r.state === "error" ? "danger-t" : "muted"}">${r.state === "done" ? "Done" : r.state === "error" ? "Failed" : `${Math.round(r.pct)}%`}</span></div>`)}</div>
+  </${Modal}>`;
+}
+
+function MediaDetail({ id, onClose }) {
+  const [m, setM] = useState(null);
+  const [form, setForm] = useState(null);
+  const [changed, setChanged] = useState(false);
+  useEffect(() => { GET(`/api/media/${id}`).then((d) => { setM(d); setForm({ title: d.title, category: d.category, tags: (d.tags || []).join(", ") }); }); }, [id]);
+  if (!m) return html`<${Modal} title="Media" onClose=${() => onClose(false)}><${Spinner}/></${Modal}>`;
+  const save = async () => {
+    const d = await PATCH(`/api/media/${id}`, { title: form.title, category: form.category, tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean) });
+    setM(d); setChanged(true); toast("Saved");
+  };
+  const remove = async () => {
+    const used = m.used_in;
+    const ok = await confirmDialog({ title: "Delete media file?", danger: true, confirm: "Delete file",
+      message: used ? `“${m.title}” is used ${used} time(s) in: ${m.playlists.map((p) => p.name).join(", ")}. Those items will be removed. The file is deleted from disk.`
+        : `“${m.title}” will be permanently deleted from disk.` });
+    if (!ok) return;
+    await DEL(`/api/media/${id}?force=1`);
+    toast("Media deleted");
+    onClose(true);
+  };
+  return html`<${Modal} title=${m.title} xl onClose=${() => onClose(changed)} footer=${html`
+    <${Button} kind="danger" icon="trash" onClick=${remove}>Delete</${Button}><div class="spacer"/>
+    <${Button} onClick=${() => onClose(changed)}>Close</${Button}><${Button} kind="primary" onClick=${save}>Save changes</${Button}>`}>
+    <div class="detail-grid">
+      <div class="stack">
+        <div class="detail-preview">${m.status === "missing" ? html`<${Empty} icon="alert" title="File missing on disk">${m.path}</${Empty}>`
+          : m.kind === "video" ? html`<video src=${m.url} controls muted preload="metadata"/>`
+          : m.kind === "audio" ? html`<div class="audio-preview"><img src=${m.thumb} alt=""/><audio src=${m.url} controls preload="metadata"/></div>`
+          : html`<img src=${m.url} alt=""/>`}</div>
+        ${m.warnings?.map((w) => html`<div class="callout warn"><${Icon} name="alert"/><div>${w}</div></div>`)}
+      </div>
+      <div class="stack">
+        <div class="form">
+          <${Field} label="Title"><${Input} value=${form.title} onInput=${(v) => setForm({ ...form, title: v })}/></${Field}>
+          <${Field} label="Category" hint="Moves the file into that folder"><${Select} value=${form.category} onChange=${(v) => setForm({ ...form, category: v })}
+            options=${CATS.slice(1)}/></${Field}>
+          <${Field} label="Tags" hint="Comma separated"><${Input} value=${form.tags} onInput=${(v) => setForm({ ...form, tags: v })}/></${Field}>
+        </div>
+        <dl class="kv">
+          <dt>Format</dt><dd>${m.format} · ${m.mime}</dd>
+          <dt>Resolution</dt><dd>${m.width && m.height ? `${m.width} × ${m.height}${m.height > m.width ? " (portrait)" : ""}` : "—"}</dd>
+          <dt>File size</dt><dd>${bytes(m.size)}</dd>
+          ${m.kind === "audio" ? html`<dt>Duration</dt><dd>${dur(m.duration)}</dd><dt>Codec</dt><dd>${m.codec || "—"}</dd>
+            <dt>Bitrate</dt><dd>${m.bitrate ? `${Math.round(m.bitrate / 1000)} kbit/s` : "—"}</dd>` : null}
+          ${m.kind === "video" ? html`<dt>Duration</dt><dd>${dur(m.duration)}</dd><dt>Codec</dt><dd>${m.codec || "—"}</dd>
+            <dt>Frame rate</dt><dd>${m.fps ? `${m.fps} fps` : "—"}</dd><dt>Bitrate</dt><dd>${m.bitrate ? `${(m.bitrate / 1e6).toFixed(1)} Mbit/s` : "—"}</dd>` : null}
+          <dt>Status</dt><dd>${m.status === "ok" ? html`<${Badge} kind="ok">Available</${Badge}>` : html`<${Badge} kind="danger">${m.status}</${Badge}>`}</dd>
+          <dt>Used in</dt><dd>${m.playlists.length ? m.playlists.map((p) => p.name).join(", ") : "Not used"}</dd>
+          <dt>Original name</dt><dd title=${m.original_name}>${m.original_name}</dd>
+          <dt>Location</dt><dd class="mono tiny" title=${m.path}>${m.path}</dd>
+          <dt>Added</dt><dd>${dateTime(m.created_at)}</dd>
+        </dl>
+      </div>
+    </div></${Modal}>`;
+}
+
+function Browser() {
+  const [path, setPath] = useState("");
+  const { data, reload } = useApi(`/api/media/browse?path=${encodeURIComponent(path)}`, [path]);
+  const scan = async () => { const r = await POST("/api/media/scan"); toast(`Imported ${r.added} new file(s)`); reload(); };
+  if (!data) return html`<${Spinner}/>`;
+  const parts = data.path ? data.path.split("/") : [];
+  const unregistered = data.files.filter((f) => !f.media_id).length;
+  return html`<${Card} title=${html`<div class="crumbs"><${Icon} name="folder" size=${15}/><button onClick=${() => setPath("")}>${data.root}</button>
+      ${parts.map((p, i) => html`<span class="faint">/</span><button onClick=${() => setPath(parts.slice(0, i + 1).join("/"))}>${p}</button>`)}</div>`}
+    actions=${html`${unregistered ? html`<${Badge} kind="warn">${unregistered} not imported</${Badge}>` : null}<${Button} small icon="refresh" onClick=${scan}>Import new files</${Button}>`} pad=${false}>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Status</th><th class="num">Size</th><th>Modified</th></tr></thead><tbody>
+      ${data.dirs.map((d) => html`<tr class="click" onClick=${() => setPath(d.path)}><td><span class="row"><${Icon} name="folder" size=${16}/><b>${d.name}</b></span></td><td/><td/><td/></tr>`)}
+      ${data.files.map((f) => html`<tr><td><span class="row"><${Icon} name=${/\.(mp4|m4v|webm|mov|mkv)$/i.test(f.name) ? "video" : /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(f.name) ? "music" : "image"} size=${16}/>${f.name}</span></td>
+        <td>${f.media_id ? html`<${Badge} kind="ok">In library</${Badge}>` : html`<${Badge} kind="warn">Not imported</${Badge}>`}</td>
+        <td class="num">${bytes(f.size)}</td><td class="muted small">${dateTime(f.mtime)}</td></tr>`)}
+      ${!data.dirs.length && !data.files.length ? html`<tr><td colspan="4" class="muted">This folder is empty.</td></tr>` : null}
+    </tbody></table></div>
+    <div class="card-body small muted" style="border-top:1px solid var(--line-2)">Files copied into <code>images/</code>, <code>videos/</code>, <code>banners/</code>, <code>backgrounds/</code> or <code>audio/</code> (for example from a USB drive) appear here; press “Import new files” to add them to the library.</div>
+  </${Card}>`;
+}
+
+export function MediaPicker({ kind, multi = false, onPick, onClose, action = "Add {n} to playlist", initial = [] }) {
+  const [search, setSearch] = useState("");
+  const [sel, setSel] = useState(initial);
+  const { data } = useApi(`/api/media?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(search ? { search } : {}), status: "ok" })}`, []);
+  const toggle = (m) => multi ? setSel((s) => s.find((x) => x.id === m.id) ? s.filter((x) => x.id !== m.id) : [...s, m]) : onPick([m]);
+  return html`<${Modal} title=${`Choose ${kind === "video" ? "videos" : kind === "image" ? "images" : kind === "audio" ? "audio files" : "media"}`} xl onClose=${onClose}
+    footer=${multi ? html`<span class="muted small">${sel.length} selected</span><div class="spacer"/><${Button} onClick=${onClose}>Cancel</${Button}>
+      <${Button} kind="primary" disabled=${!sel.length && !initial.length} onClick=${() => onPick(sel)}>${action.replace("{n}", sel.length || "")}</${Button}>` : null}>
+    <div class="toolbar"><div class="search"><${Icon} name="search" size=${16}/><input class="input" placeholder="Search" value=${search} onInput=${(e) => setSearch(e.target.value)}/></div></div>
+    ${!data ? html`<${Spinner}/>` : data.items.length ? html`<div class="media-grid">${data.items.map((m) => html`<${Tile} key=${m.id} m=${m}
+      selected=${sel.some((x) => x.id === m.id)} onClick=${() => toggle(m)}/>`)}</div>` : html`<${Empty} icon=${kind === "audio" ? "music" : "media"} title="Nothing here yet">${kind === "audio" ? "Upload MP3 or other audio files in the Media Library first." : "Upload media in the Media Library first."}</${Empty}>`}
+  </${Modal}>`;
+}

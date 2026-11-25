@@ -1,0 +1,23 @@
+[Unit]
+Description=KPCC Signage player for screen %i (Chromium kiosk)
+Documentation=file:///opt/kpcc-signage/app/docs/OPERATIONS.md
+# Lives inside the desktop session: needs the Wayland/XWayland display.
+PartOf=graphical-session.target
+After=graphical-session.target kpcc-signage.service
+Wants=kpcc-signage.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=KPCC_BASE=/opt/kpcc-signage
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/kpcc-signage/app
+ExecStart=/usr/bin/python3 -m kpcc launch-player --screen %i
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillMode=mixed
+
+[Install]
+WantedBy=graphical-session.target

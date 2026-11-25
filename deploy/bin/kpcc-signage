@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# KPCC Signage command line (installed to /usr/local/bin/kpcc-signage)
+#   kpcc-signage check | reset-password | backup create|list|restore NAME | demo
+#   kpcc-signage start|stop|restart|status|logs
+set -euo pipefail
+BASE=/opt/kpcc-signage
+OWNER=$(stat -c %U "$BASE")
+run_as_owner() {
+  if [[ "$(id -un)" == "$OWNER" ]]; then "$@"
+  else sudo -u "$OWNER" XDG_RUNTIME_DIR="/run/user/$(id -u "$OWNER")" "$@"; fi
+}
+user_ctl() { run_as_owner systemctl --user "$@"; }
+case "${1:-help}" in
+  start)   user_ctl start kpcc-signage.service kpcc-signage-player@1.service ;;
+  stop)    user_ctl stop 'kpcc-signage-player@*.service' kpcc-signage.service ;;
+  restart) user_ctl restart kpcc-signage.service; user_ctl restart 'kpcc-signage-player@*.service' || true ;;
+  status)  user_ctl --no-pager status kpcc-signage.service 'kpcc-signage-player@*.service' || true ;;
+  logs)    run_as_owner journalctl --user -u kpcc-signage -u 'kpcc-signage-player@*' -n 200 -f ;;
+  help|-h|--help) sed -n '2,4p' "$0" ;;
+  *) cd "$BASE/app" && run_as_owner env KPCC_BASE="$BASE" python3 -m kpcc "$@" ;;
+esac

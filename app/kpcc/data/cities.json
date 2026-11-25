@@ -1,0 +1,650 @@
+[
+{
+"name": "Ahmedabad",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Mumbai",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "New Delhi",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Bengaluru",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Chennai",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Hyderabad",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Kolkata",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Pune",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Surat",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "Vadodara",
+"country": "India",
+"cc": "IN",
+"tz": "Asia/Kolkata"
+},
+{
+"name": "New York",
+"country": "USA",
+"cc": "US",
+"tz": "America/New_York"
+},
+{
+"name": "Austin",
+"country": "USA",
+"cc": "US",
+"tz": "America/Chicago"
+},
+{
+"name": "Chicago",
+"country": "USA",
+"cc": "US",
+"tz": "America/Chicago"
+},
+{
+"name": "Dallas",
+"country": "USA",
+"cc": "US",
+"tz": "America/Chicago"
+},
+{
+"name": "Houston",
+"country": "USA",
+"cc": "US",
+"tz": "America/Chicago"
+},
+{
+"name": "Los Angeles",
+"country": "USA",
+"cc": "US",
+"tz": "America/Los_Angeles"
+},
+{
+"name": "San Francisco",
+"country": "USA",
+"cc": "US",
+"tz": "America/Los_Angeles"
+},
+{
+"name": "Seattle",
+"country": "USA",
+"cc": "US",
+"tz": "America/Los_Angeles"
+},
+{
+"name": "Denver",
+"country": "USA",
+"cc": "US",
+"tz": "America/Denver"
+},
+{
+"name": "Phoenix",
+"country": "USA",
+"cc": "US",
+"tz": "America/Phoenix"
+},
+{
+"name": "Miami",
+"country": "USA",
+"cc": "US",
+"tz": "America/New_York"
+},
+{
+"name": "Atlanta",
+"country": "USA",
+"cc": "US",
+"tz": "America/New_York"
+},
+{
+"name": "Boston",
+"country": "USA",
+"cc": "US",
+"tz": "America/New_York"
+},
+{
+"name": "Washington, D.C.",
+"country": "USA",
+"cc": "US",
+"tz": "America/New_York"
+},
+{
+"name": "Honolulu",
+"country": "USA",
+"cc": "US",
+"tz": "Pacific/Honolulu"
+},
+{
+"name": "Anchorage",
+"country": "USA",
+"cc": "US",
+"tz": "America/Anchorage"
+},
+{
+"name": "Toronto",
+"country": "Canada",
+"cc": "CA",
+"tz": "America/Toronto"
+},
+{
+"name": "Vancouver",
+"country": "Canada",
+"cc": "CA",
+"tz": "America/Vancouver"
+},
+{
+"name": "Montreal",
+"country": "Canada",
+"cc": "CA",
+"tz": "America/Toronto"
+},
+{
+"name": "Calgary",
+"country": "Canada",
+"cc": "CA",
+"tz": "America/Edmonton"
+},
+{
+"name": "Mexico City",
+"country": "Mexico",
+"cc": "MX",
+"tz": "America/Mexico_City"
+},
+{
+"name": "São Paulo",
+"country": "Brazil",
+"cc": "BR",
+"tz": "America/Sao_Paulo"
+},
+{
+"name": "Rio de Janeiro",
+"country": "Brazil",
+"cc": "BR",
+"tz": "America/Sao_Paulo"
+},
+{
+"name": "Buenos Aires",
+"country": "Argentina",
+"cc": "AR",
+"tz": "America/Argentina/Buenos_Aires"
+},
+{
+"name": "Santiago",
+"country": "Chile",
+"cc": "CL",
+"tz": "America/Santiago"
+},
+{
+"name": "Bogotá",
+"country": "Colombia",
+"cc": "CO",
+"tz": "America/Bogota"
+},
+{
+"name": "Lima",
+"country": "Peru",
+"cc": "PE",
+"tz": "America/Lima"
+},
+{
+"name": "London",
+"country": "UK",
+"cc": "GB",
+"tz": "Europe/London"
+},
+{
+"name": "Manchester",
+"country": "UK",
+"cc": "GB",
+"tz": "Europe/London"
+},
+{
+"name": "Edinburgh",
+"country": "UK",
+"cc": "GB",
+"tz": "Europe/London"
+},
+{
+"name": "Dublin",
+"country": "Ireland",
+"cc": "IE",
+"tz": "Europe/Dublin"
+},
+{
+"name": "Paris",
+"country": "France",
+"cc": "FR",
+"tz": "Europe/Paris"
+},
+{
+"name": "Berlin",
+"country": "Germany",
+"cc": "DE",
+"tz": "Europe/Berlin"
+},
+{
+"name": "Frankfurt",
+"country": "Germany",
+"cc": "DE",
+"tz": "Europe/Berlin"
+},
+{
+"name": "Munich",
+"country": "Germany",
+"cc": "DE",
+"tz": "Europe/Berlin"
+},
+{
+"name": "Amsterdam",
+"country": "Netherlands",
+"cc": "NL",
+"tz": "Europe/Amsterdam"
+},
+{
+"name": "Brussels",
+"country": "Belgium",
+"cc": "BE",
+"tz": "Europe/Brussels"
+},
+{
+"name": "Zurich",
+"country": "Switzerland",
+"cc": "CH",
+"tz": "Europe/Zurich"
+},
+{
+"name": "Geneva",
+"country": "Switzerland",
+"cc": "CH",
+"tz": "Europe/Zurich"
+},
+{
+"name": "Vienna",
+"country": "Austria",
+"cc": "AT",
+"tz": "Europe/Vienna"
+},
+{
+"name": "Madrid",
+"country": "Spain",
+"cc": "ES",
+"tz": "Europe/Madrid"
+},
+{
+"name": "Barcelona",
+"country": "Spain",
+"cc": "ES",
+"tz": "Europe/Madrid"
+},
+{
+"name": "Lisbon",
+"country": "Portugal",
+"cc": "PT",
+"tz": "Europe/Lisbon"
+},
+{
+"name": "Rome",
+"country": "Italy",
+"cc": "IT",
+"tz": "Europe/Rome"
+},
+{
+"name": "Milan",
+"country": "Italy",
+"cc": "IT",
+"tz": "Europe/Rome"
+},
+{
+"name": "Stockholm",
+"country": "Sweden",
+"cc": "SE",
+"tz": "Europe/Stockholm"
+},
+{
+"name": "Oslo",
+"country": "Norway",
+"cc": "NO",
+"tz": "Europe/Oslo"
+},
+{
+"name": "Copenhagen",
+"country": "Denmark",
+"cc": "DK",
+"tz": "Europe/Copenhagen"
+},
+{
+"name": "Helsinki",
+"country": "Finland",
+"cc": "FI",
+"tz": "Europe/Helsinki"
+},
+{
+"name": "Warsaw",
+"country": "Poland",
+"cc": "PL",
+"tz": "Europe/Warsaw"
+},
+{
+"name": "Prague",
+"country": "Czechia",
+"cc": "CZ",
+"tz": "Europe/Prague"
+},
+{
+"name": "Budapest",
+"country": "Hungary",
+"cc": "HU",
+"tz": "Europe/Budapest"
+},
+{
+"name": "Athens",
+"country": "Greece",
+"cc": "GR",
+"tz": "Europe/Athens"
+},
+{
+"name": "Istanbul",
+"country": "Türkiye",
+"cc": "TR",
+"tz": "Europe/Istanbul"
+},
+{
+"name": "Moscow",
+"country": "Russia",
+"cc": "RU",
+"tz": "Europe/Moscow"
+},
+{
+"name": "Kyiv",
+"country": "Ukraine",
+"cc": "UA",
+"tz": "Europe/Kyiv"
+},
+{
+"name": "Dubai",
+"country": "UAE",
+"cc": "AE",
+"tz": "Asia/Dubai"
+},
+{
+"name": "Abu Dhabi",
+"country": "UAE",
+"cc": "AE",
+"tz": "Asia/Dubai"
+},
+{
+"name": "Doha",
+"country": "Qatar",
+"cc": "QA",
+"tz": "Asia/Qatar"
+},
+{
+"name": "Riyadh",
+"country": "Saudi Arabia",
+"cc": "SA",
+"tz": "Asia/Riyadh"
+},
+{
+"name": "Jeddah",
+"country": "Saudi Arabia",
+"cc": "SA",
+"tz": "Asia/Riyadh"
+},
+{
+"name": "Kuwait City",
+"country": "Kuwait",
+"cc": "KW",
+"tz": "Asia/Kuwait"
+},
+{
+"name": "Manama",
+"country": "Bahrain",
+"cc": "BH",
+"tz": "Asia/Bahrain"
+},
+{
+"name": "Muscat",
+"country": "Oman",
+"cc": "OM",
+"tz": "Asia/Muscat"
+},
+{
+"name": "Tel Aviv",
+"country": "Israel",
+"cc": "IL",
+"tz": "Asia/Jerusalem"
+},
+{
+"name": "Cairo",
+"country": "Egypt",
+"cc": "EG",
+"tz": "Africa/Cairo"
+},
+{
+"name": "Nairobi",
+"country": "Kenya",
+"cc": "KE",
+"tz": "Africa/Nairobi"
+},
+{
+"name": "Lagos",
+"country": "Nigeria",
+"cc": "NG",
+"tz": "Africa/Lagos"
+},
+{
+"name": "Johannesburg",
+"country": "South Africa",
+"cc": "ZA",
+"tz": "Africa/Johannesburg"
+},
+{
+"name": "Cape Town",
+"country": "South Africa",
+"cc": "ZA",
+"tz": "Africa/Johannesburg"
+},
+{
+"name": "Casablanca",
+"country": "Morocco",
+"cc": "MA",
+"tz": "Africa/Casablanca"
+},
+{
+"name": "Karachi",
+"country": "Pakistan",
+"cc": "PK",
+"tz": "Asia/Karachi"
+},
+{
+"name": "Dhaka",
+"country": "Bangladesh",
+"cc": "BD",
+"tz": "Asia/Dhaka"
+},
+{
+"name": "Kathmandu",
+"country": "Nepal",
+"cc": "NP",
+"tz": "Asia/Kathmandu"
+},
+{
+"name": "Colombo",
+"country": "Sri Lanka",
+"cc": "LK",
+"tz": "Asia/Colombo"
+},
+{
+"name": "Singapore",
+"country": "Singapore",
+"cc": "SG",
+"tz": "Asia/Singapore"
+},
+{
+"name": "Kuala Lumpur",
+"country": "Malaysia",
+"cc": "MY",
+"tz": "Asia/Kuala_Lumpur"
+},
+{
+"name": "Bangkok",
+"country": "Thailand",
+"cc": "TH",
+"tz": "Asia/Bangkok"
+},
+{
+"name": "Jakarta",
+"country": "Indonesia",
+"cc": "ID",
+"tz": "Asia/Jakarta"
+},
+{
+"name": "Ho Chi Minh City",
+"country": "Vietnam",
+"cc": "VN",
+"tz": "Asia/Ho_Chi_Minh"
+},
+{
+"name": "Hanoi",
+"country": "Vietnam",
+"cc": "VN",
+"tz": "Asia/Ho_Chi_Minh"
+},
+{
+"name": "Manila",
+"country": "Philippines",
+"cc": "PH",
+"tz": "Asia/Manila"
+},
+{
+"name": "Hong Kong",
+"country": "Hong Kong",
+"cc": "HK",
+"tz": "Asia/Hong_Kong"
+},
+{
+"name": "Shanghai",
+"country": "China",
+"cc": "CN",
+"tz": "Asia/Shanghai"
+},
+{
+"name": "Beijing",
+"country": "China",
+"cc": "CN",
+"tz": "Asia/Shanghai"
+},
+{
+"name": "Shenzhen",
+"country": "China",
+"cc": "CN",
+"tz": "Asia/Shanghai"
+},
+{
+"name": "Taipei",
+"country": "Taiwan",
+"cc": "TW",
+"tz": "Asia/Taipei"
+},
+{
+"name": "Seoul",
+"country": "South Korea",
+"cc": "KR",
+"tz": "Asia/Seoul"
+},
+{
+"name": "Tokyo",
+"country": "Japan",
+"cc": "JP",
+"tz": "Asia/Tokyo"
+},
+{
+"name": "Osaka",
+"country": "Japan",
+"cc": "JP",
+"tz": "Asia/Tokyo"
+},
+{
+"name": "Sydney",
+"country": "Australia",
+"cc": "AU",
+"tz": "Australia/Sydney"
+},
+{
+"name": "Melbourne",
+"country": "Australia",
+"cc": "AU",
+"tz": "Australia/Melbourne"
+},
+{
+"name": "Brisbane",
+"country": "Australia",
+"cc": "AU",
+"tz": "Australia/Brisbane"
+},
+{
+"name": "Perth",
+"country": "Australia",
+"cc": "AU",
+"tz": "Australia/Perth"
+},
+{
+"name": "Adelaide",
+"country": "Australia",
+"cc": "AU",
+"tz": "Australia/Adelaide"
+},
+{
+"name": "Auckland",
+"country": "New Zealand",
+"cc": "NZ",
+"tz": "Pacific/Auckland"
+},
+{
+"name": "Wellington",
+"country": "New Zealand",
+"cc": "NZ",
+"tz": "Pacific/Auckland"
+},
+{
+"name": "Reykjavík",
+"country": "Iceland",
+"cc": "IS",
+"tz": "Atlantic/Reykjavik"
+}
+]

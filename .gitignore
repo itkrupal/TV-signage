@@ -1,0 +1,30 @@
+# Code only. Data stays on the signage PC (and in scripts/export-all.sh archives).
+
+# exports / runtime data
+exports/
+runtime/
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.tar.gz
+*.sha256
+
+# content: banners and their source images (Instagram / krupal.com) are client media, not code
+banners/
+!banners/source/
+banners/source/*
+!banners/source/make_banners.py
+
+# never commit secrets or machine config
+kpcc.json
+initial-admin-password.txt
+.env
+
+# Python / editors / OS
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+.DS_Store

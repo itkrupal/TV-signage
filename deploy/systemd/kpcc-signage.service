@@ -1,0 +1,21 @@
+[Unit]
+Description=KPCC Signage backend (API, admin panel, scheduler, watchdog)
+Documentation=file:///opt/kpcc-signage/app/docs/OPERATIONS.md
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=KPCC_BASE=/opt/kpcc-signage
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/kpcc-signage/app
+ExecStart=/usr/bin/python3 -m kpcc serve
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+# The backend is small; cap it so a bug can never starve the player of RAM.
+MemoryHigh=400M
+MemoryMax=700M
+
+[Install]
+WantedBy=default.target
