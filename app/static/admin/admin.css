@@ -550,3 +550,8 @@ pre.raw { background: #0e1117; color: #d1d5e0; padding: 14px; border-radius: 10p
 @media (max-width: 760px) { .dirty-bar { flex-wrap: wrap; } .dirty-bar .spacer { flex-basis: 100%; height: 0; } }
 .live-dot.off { background: var(--faint); animation: none; box-shadow: none; }
 .it .th.playlist { background: linear-gradient(135deg, #12322a, #1d5a45); color: #bfe9d6; }
+
+/* range selection: Shift+click must not highlight text */
+.media-grid .tile { user-select: none; -webkit-user-select: none; }
+.link-btn { border: 0; background: none; color: var(--accent-ink); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; padding: 0 4px; }
+@media (max-width: 760px) { .hide-m { display: none; } .select-bar { flex-wrap: wrap; gap: 8px 14px; } }

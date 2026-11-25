@@ -3,6 +3,21 @@ import { html, useState, useEffect, useRef, useApi, GET, POST, PATCH, DEL, Icon,
 
 const CATS = [["", "All categories"], ["images", "Images"], ["videos", "Videos"], ["banners", "Banners"], ["backgrounds", "Backgrounds"], ["audio", "Audio / music"]];
 
+// Click toggles one tile; Shift+click selects every tile between the last clicked one and this one
+// (like a file manager). Works on the visible (filtered/sorted) order.
+function useRangeSelect(items, isOn, setMany) {
+  const anchor = useRef(null);
+  return (m, e) => {
+    const i = items.findIndex((x) => x.id === m.id);
+    const a = items.findIndex((x) => x.id === anchor.current);
+    if (e?.shiftKey && a >= 0 && i >= 0) {
+      const [lo, hi] = a < i ? [a, i] : [i, a];
+      setMany(items.slice(lo, hi + 1), true);
+    } else setMany([m], !isOn(m));
+    anchor.current = m.id;
+  };
+}
+
 export function MediaLibrary({ route }) {
   const [tab, setTab] = useState("library");
   return html`
@@ -19,8 +34,28 @@ function Library() {
   const [showUpload, setShowUpload] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState(new Set());
-  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const [toPlaylist, setToPlaylist] = useState(false);
+  const items = data?.items || [];
+  const pick = useRangeSelect(items, (m) => sel.has(m.id),
+    (ms, on) => setSel((s) => { const n = new Set(s); ms.forEach((m) => on ? n.add(m.id) : n.delete(m.id)); return n; }));
   const endSelect = () => { setSelecting(false); setSel(new Set()); };
+  const allOn = items.length > 0 && items.every((m) => sel.has(m.id));
+  const tileClick = (m, e) => {
+    if (selecting) return pick(m, e);
+    if (e.shiftKey || e.ctrlKey || e.metaKey) { setSelecting(true); return pick(m, {}); } // Ctrl/Shift+click starts selecting
+    setDetail(m.id);
+  };
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e) => {
+      if (e.target.closest?.("input,textarea,select,.modal")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSel(new Set(items.map((m) => m.id))); }
+      if (e.key === "Escape") endSelect();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [selecting, items]);
+  const slideIds = items.filter((m) => sel.has(m.id) && (m.kind === "image" || m.kind === "video")).map((m) => m.id);
   const bulkDelete = async () => {
     const chosen = items.filter((m) => sel.has(m.id));
     const used = chosen.filter((m) => m.used_in);
@@ -37,7 +72,6 @@ function Library() {
     toast(`Scan complete: ${r.added} added, ${r.missing} missing${r.invalid.length ? `, ${r.invalid.length} invalid` : ""}`, r.invalid.length ? "warn" : "ok");
     reload();
   };
-  const items = data?.items || [];
   return html`
     <div class="toolbar">
       <div class="search"><${Icon} name="search" size=${16}/><input class="input" placeholder="Search title, file name or tag" value=${q.search}
@@ -53,16 +87,46 @@ function Library() {
           <${Button} kind="primary" icon="upload" onClick=${() => setShowUpload(true)}>Upload media</${Button}>`}
     </div>
     ${selecting ? html`<div class="select-bar"><b>${sel.size} selected</b>
-      <button class="link" onClick=${() => setSel(new Set(items.map((m) => m.id)))}>Select all ${items.length}</button>
-      ${sel.size ? html`<button class="link" onClick=${() => setSel(new Set())}>Clear</button>` : null}
-      <div class="spacer"/><${Button} kind="danger" icon="trash" disabled=${!sel.size} onClick=${bulkDelete}>Delete${sel.size ? ` ${sel.size}` : ""}</${Button}></div>` : null}
+      <button class="link" onClick=${() => setSel(allOn ? new Set() : new Set(items.map((m) => m.id)))}>${allOn ? "Deselect all" : `Select all ${items.length}`}</button>
+      ${sel.size && !allOn ? html`<button class="link" onClick=${() => setSel(new Set())}>Clear</button>` : null}
+      <span class="muted small hide-m">Tip: Shift+click selects a range · Ctrl+A selects all</span>
+      <div class="spacer"/>
+      <${Button} icon="playlist" disabled=${!slideIds.length} onClick=${() => setToPlaylist(true)}>Add${slideIds.length ? ` ${slideIds.length}` : ""} to playlist</${Button}>
+      <${Button} kind="danger" icon="trash" disabled=${!sel.size} onClick=${bulkDelete}>Delete${sel.size ? ` ${sel.size}` : ""}</${Button}></div>` : null}
     ${!data ? html`<${Spinner}/>` : items.length === 0 ? html`<div class="card"><${Empty} icon="media" title="No media found"
       action=${html`<${Button} kind="primary" icon="upload" onClick=${() => setShowUpload(true)}>Upload media</${Button}>`}>
       Upload images or videos, or copy files into the media folders and press “Rescan folders”.</${Empty}></div>`
     : html`<div class="media-grid ${selecting ? "selecting" : ""}">${items.map((m) => html`<${Tile} key=${m.id} m=${m} selectable=${selecting}
-        selected=${sel.has(m.id)} onClick=${() => selecting ? toggle(m.id) : setDetail(m.id)}/>`)}</div>`}
+        selected=${sel.has(m.id)} onClick=${(e) => tileClick(m, e)}/>`)}</div>`}
+    ${toPlaylist ? html`<${AddToPlaylist} ids=${slideIds} onClose=${(done) => { setToPlaylist(false); if (done) { endSelect(); reload(); } }}/>` : null}
     ${showUpload ? html`<${UploadModal} onClose=${(changed) => { setShowUpload(false); if (changed) reload(); }}/>` : null}
     ${detail ? html`<${MediaDetail} id=${detail} onClose=${(changed) => { setDetail(null); if (changed) reload(); }}/>` : null}`;
+}
+
+// Add selected library images/videos to the end of an existing or new playlist.
+function AddToPlaylist({ ids, onClose }) {
+  const { data } = useApi("/api/playlists", []);
+  const [target, setTarget] = useState("");
+  const [name, setName] = useState("");
+  const list = data?.items || [];
+  useEffect(() => { if (!target && list.length) setTarget(String(list[0].id)); }, [list.length]);
+  const go = async () => {
+    let pid = Number(target);
+    if (target === "new") {
+      if (!name.trim()) { toast("Give the new playlist a name", "error"); return; }
+      pid = (await POST("/api/playlists", { name: name.trim(), settings: {} })).id;
+    }
+    const p = await POST(`/api/playlists/${pid}/append`, { media_ids: ids });
+    toast(`Added ${p.added} to playlist “${p.name}”`);
+    onClose(true);
+  };
+  return html`<${Modal} title=${`Add ${ids.length} file${ids.length === 1 ? "" : "s"} to a playlist`} onClose=${() => onClose(false)}
+    footer=${html`<${Button} onClick=${() => onClose(false)}>Cancel</${Button}><${Button} kind="primary" disabled=${!target} onClick=${go}>Add to playlist</${Button}>`}>
+    <div class="form">
+      <${Field} label="Playlist" hint="Added at the end, in the order shown in the library · audio files are skipped">
+        <${Select} value=${target} onChange=${setTarget} options=${[...list.map((p) => [String(p.id), `${p.name} (${p.items} item${p.items === 1 ? "" : "s"})`]), ["new", "+ Create a new playlist…"]]}/></${Field}>
+      ${target === "new" ? html`<${Field} label="New playlist name"><${Input} value=${name} placeholder="e.g. Diwali offers" onInput=${setName}/></${Field}>` : null}
+    </div></${Modal}>`;
 }
 
 export function Tile({ m, onClick, selected, selectable }) {
@@ -237,12 +301,18 @@ export function MediaPicker({ kind, multi = false, onPick, onClose, action = "Ad
   const [search, setSearch] = useState("");
   const [sel, setSel] = useState(initial);
   const { data } = useApi(`/api/media?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(search ? { search } : {}), status: "ok" })}`, []);
-  const toggle = (m) => multi ? setSel((s) => s.find((x) => x.id === m.id) ? s.filter((x) => x.id !== m.id) : [...s, m]) : onPick([m]);
+  const list = data?.items || [];
+  const range = useRangeSelect(list, (m) => sel.some((x) => x.id === m.id),
+    (ms, on) => setSel((s) => on ? [...s, ...ms.filter((m) => !s.some((x) => x.id === m.id))] : s.filter((x) => !ms.some((m) => m.id === x.id))));
+  const toggle = (m, e) => multi ? range(m, e) : onPick([m]);
+  const allOn = list.length > 0 && list.every((m) => sel.some((x) => x.id === m.id));
   return html`<${Modal} title=${`Choose ${kind === "video" ? "videos" : kind === "image" ? "images" : kind === "audio" ? "audio files" : "media"}`} xl onClose=${onClose}
-    footer=${multi ? html`<span class="muted small">${sel.length} selected</span><div class="spacer"/><${Button} onClick=${onClose}>Cancel</${Button}>
+    footer=${multi ? html`<span class="muted small">${sel.length} selected</span>
+      ${list.length ? html`<button class="link-btn" onClick=${() => setSel(allOn ? [] : [...sel, ...list.filter((m) => !sel.some((x) => x.id === m.id))])}>${allOn ? "Deselect all" : `Select all ${list.length}`}</button>` : null}
+      <span class="muted small hide-m">Shift+click selects a range</span><div class="spacer"/><${Button} onClick=${onClose}>Cancel</${Button}>
       <${Button} kind="primary" disabled=${!sel.length && !initial.length} onClick=${() => onPick(sel)}>${action.replace("{n}", sel.length || "")}</${Button}>` : null}>
     <div class="toolbar"><div class="search"><${Icon} name="search" size=${16}/><input class="input" placeholder="Search" value=${search} onInput=${(e) => setSearch(e.target.value)}/></div></div>
     ${!data ? html`<${Spinner}/>` : data.items.length ? html`<div class="media-grid">${data.items.map((m) => html`<${Tile} key=${m.id} m=${m}
-      selected=${sel.some((x) => x.id === m.id)} onClick=${() => toggle(m)}/>`)}</div>` : html`<${Empty} icon=${kind === "audio" ? "music" : "media"} title="Nothing here yet">${kind === "audio" ? "Upload MP3 or other audio files in the Media Library first." : "Upload media in the Media Library first."}</${Empty}>`}
+      selected=${sel.some((x) => x.id === m.id)} onClick=${(e) => toggle(m, e)}/>`)}</div>` : html`<${Empty} icon=${kind === "audio" ? "music" : "media"} title="Nothing here yet">${kind === "audio" ? "Upload MP3 or other audio files in the Media Library first." : "Upload media in the Media Library first."}</${Empty}>`}
   </${Modal}>`;
 }
