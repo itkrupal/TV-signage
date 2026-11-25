@@ -548,6 +548,29 @@ class Content:
         for pos, c in enumerate(cleaned):
             self.db.insert("playlist_items", {**c, "playlist_id": pid, "position": pos})
 
+    def append_media(self, pid: int, media_ids: list) -> dict:
+        """Add library images/videos to the end of a playlist (used by "Upload into playlist")."""
+        self.playlist(pid)
+        if not isinstance(media_ids, list) or not media_ids or len(media_ids) > 500:
+            raise HTTPError(400, "media_ids must be a non-empty list")
+        pos = self.db.value("SELECT COALESCE(MAX(position), -1) FROM playlist_items WHERE playlist_id=?", (pid,))
+        if pos + 1 + len(media_ids) > 500:
+            raise HTTPError(400, "A playlist can hold at most 500 items")
+        added = 0
+        with self.db.transaction():
+            for mid in media_ids:
+                m = self.db.one("SELECT id, kind, title FROM media WHERE id=?", (mid,))
+                if not m or m["kind"] not in ("image", "video"):
+                    continue  # audio belongs in Background music, not in the slide list
+                c = self._clean_item({"type": m["kind"], "media_id": m["id"], "title": m["title"], "duration": None})
+                pos += 1
+                self.db.insert("playlist_items", {**c, "playlist_id": pid, "position": pos})
+                added += 1
+            self.db.update("playlists", pid, {"updated_at": now()})
+        self.export_playlist(pid)
+        self.changed()
+        return {**self.playlist(pid), "added": added}
+
     def duplicate_playlist(self, pid: int) -> dict:
         p = self.playlist(pid)
         items = [{k: i[k] for k in ("type", "title", "media_id", "clock_board_id", "duration", "enabled",

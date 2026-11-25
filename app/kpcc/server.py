@@ -454,6 +454,14 @@ def pl_delete(app, req, id):
     return {"ok": True}
 
 
+@R("POST", "/api/playlists/{id:int}/append")
+def pl_append(app, req, id):
+    p = app.content.append_media(id, req.json().get("media_ids"))
+    if p["added"]:
+        app.events.info("playlists", f"{p['added']} uploaded file(s) added to playlist '{p['name']}'")
+    return p
+
+
 @R("POST", "/api/playlists/{id:int}/duplicate")
 def pl_dup(app, req, id):
     return app.content.duplicate_playlist(id)

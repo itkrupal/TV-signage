@@ -78,12 +78,20 @@ export function Tile({ m, onClick, selected, selectable }) {
       <span>${m.width && m.height ? `${m.width}×${m.height}` : m.kind === "audio" ? (m.codec || "audio").toUpperCase() : "—"} · ${bytes(m.size)}${m.used_in ? ` · in ${m.used_in} playlist item${m.used_in > 1 ? "s" : ""}` : ""}</span></div></div>`;
 }
 
+// Upload window. Images and videos can go straight into a playlist: an existing one, or a new one that is only
+// created once the first file has uploaded (so cancelling never leaves an empty playlist behind).
 function UploadModal({ onClose }) {
   const [over, setOver] = useState(false);
   const [category, setCategory] = useState("");
   const [rows, setRows] = useState([]);
   const [changed, setChanged] = useState(false);
+  const { data: pls } = useApi("/api/playlists", []);
+  const [target, setTarget] = useState(""); // "" none | "new" | playlist id
+  const [newName, setNewName] = useState("");
+  const [added, setAdded] = useState(null); // { id, name, count }
   const input = useRef(null);
+  const created = useRef(null); // id of the playlist made by this window, once it exists
+  const busy = rows.some((r) => r.state === "uploading");
   const upload = (file) => new Promise((resolve) => {
     const id = Math.random().toString(36).slice(2);
     setRows((r) => [...r, { id, name: file.name, size: file.size, pct: 0, state: "uploading" }]);
@@ -93,29 +101,54 @@ function UploadModal({ onClose }) {
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (e) => setRows((r) => r.map((x) => x.id === id ? { ...x, pct: e.loaded / e.total * 100 } : x));
     xhr.onload = () => {
-      let msg = "";
-      try { msg = JSON.parse(xhr.responseText).error; } catch {}
+      let d = {};
+      try { d = JSON.parse(xhr.responseText); } catch {}
       const ok = xhr.status >= 200 && xhr.status < 300;
-      setRows((r) => r.map((x) => x.id === id ? { ...x, pct: 100, state: ok ? "done" : "error", error: msg } : x));
+      setRows((r) => r.map((x) => x.id === id ? { ...x, pct: 100, state: ok ? "done" : "error", error: d.error || "", kind: d.kind } : x));
       if (ok) setChanged(true);
-      resolve();
+      resolve(ok ? d : null);
     };
-    xhr.onerror = () => { setRows((r) => r.map((x) => x.id === id ? { ...x, state: "error", error: "Network error" } : x)); resolve(); };
+    xhr.onerror = () => { setRows((r) => r.map((x) => x.id === id ? { ...x, state: "error", error: "Network error" } : x)); resolve(null); };
     xhr.send(file);
   });
-  const handle = async (files) => { for (const f of files) await upload(f); }; // sequential keeps disk + CPU calm
-  return html`<${Modal} title="Upload media" wide onClose=${() => onClose(changed)} footer=${html`<${Button} kind="primary" onClick=${() => onClose(changed)}>Done</${Button}>`}>
+  const addToPlaylist = async (m) => {
+    if (!target || !m || (m.kind !== "image" && m.kind !== "video")) return;
+    try {
+      let pid = target === "new" ? created.current : Number(target);
+      if (!pid) {
+        const p = await POST("/api/playlists", { name: newName.trim() || "New playlist", settings: {} });
+        pid = created.current = p.id;
+      }
+      const p = await POST(`/api/playlists/${pid}/append`, { media_ids: [m.id] });
+      setAdded((a) => ({ id: pid, name: p.name, count: (a?.id === pid ? a.count : 0) + p.added }));
+    } catch (e) { toast(`Uploaded, but not added to the playlist: ${e.message}`, "error"); }
+  };
+  const handle = async (files) => { // sequential keeps disk + CPU calm
+    if (target === "new" && !newName.trim()) { toast("Give the new playlist a name first", "error"); return; }
+    for (const f of files) await addToPlaylist(await upload(f));
+  };
+  const list = pls?.items || [];
+  const locked = !!created.current; // the new playlist exists now; keep adding to it
+  return html`<${Modal} title="Upload media" wide onClose=${() => !busy && onClose(changed)} footer=${html`
+      ${added ? html`<a class="btn btn-ghost" href=${`#/playlists/${added.id}`} onClick=${() => onClose(changed)}>Open “${added.name}”</a>` : null}
+      <${Button} kind="primary" disabled=${busy} onClick=${() => onClose(changed)}>${busy ? "Uploading…" : "Done"}</${Button}>`}>
     <div class="form cols2" style="margin-bottom:14px">
       <${Field} label="Category" hint="Leave on automatic to sort images and videos"><${Select} value=${category} onChange=${setCategory}
         options=${[["", "Automatic"], ["images", "Images"], ["videos", "Videos"], ["banners", "Banners"], ["backgrounds", "Backgrounds"], ["audio", "Audio / music"]]}/></${Field}>
+      <${Field} label="Also add to playlist" hint=${target === "new" ? "Created when the first image or video finishes uploading" : "Images and videos are added at the end · audio is not"}>
+        <${Select} value=${locked ? "new" : target} disabled=${locked || busy} onChange=${(v) => setTarget(v)}
+          options=${[["", "Don't add — library only"], ...list.map((p) => [String(p.id), `${p.name} (${p.items} item${p.items === 1 ? "" : "s"})`]), ["new", "+ Create a new playlist…"]]}/></${Field}>
+      ${target === "new" ? html`<${Field} label="New playlist name"><${Input} value=${newName} disabled=${locked} placeholder="e.g. Diwali offers"
+        onInput=${setNewName}/></${Field}>` : null}
       <div class="callout info small"><${Icon} name="info"/><div>Best results: <b>JPG/PNG/WebP</b> images at 3840×2160 and <b>MP4 (H.264)</b> video up to 4K 30 fps.</div></div>
     </div>
+    ${added ? html`<div class="callout ok small" style="margin-bottom:12px"><${Icon} name="check"/><div><b>${added.count}</b> file${added.count === 1 ? "" : "s"} added to playlist <b>${added.name}</b>. Screens playing it update at the next slide.</div></div>` : null}
     <div class="dropzone ${over ? "over" : ""}" onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
       onDrop=${(e) => { e.preventDefault(); setOver(false); handle([...e.dataTransfer.files]); }}>
       <${Icon} name="upload" size=${28}/><p><b>Drop files here</b> or <a href="#" onClick=${(e) => { e.preventDefault(); input.current.click(); }}>browse</a></p>
       <p class="small">JPG, PNG, WebP, GIF, MP4, WebM, MOV, MP3, M4A, AAC, OGG, WAV, FLAC · files are checked for type and integrity on upload</p>
       <input ref=${input} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.m4v,.webm,.mov,.mkv,.mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac" style="display:none"
-        onChange=${(e) => handle([...e.target.files])}/></div>
+        onChange=${(e) => { handle([...e.target.files]); e.target.value = ""; }}/></div>
     <div class="uploads">${rows.map((r) => html`<div class="upload-row" key=${r.id}><div><b>${r.name}</b> <span class="muted">${bytes(r.size)}</span>
       ${r.error ? html`<div class="danger-t small">${r.error}</div>` : null}</div>
       <div class="meter ${r.state === "error" ? "danger" : "ok"}"><i style=${`width:${r.pct}%`}/></div>

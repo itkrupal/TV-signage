@@ -528,5 +528,16 @@ class BackendTest(unittest.TestCase):
         self.assertEqual([i["duration"] for i in self.app.manifest.build(1, p["id"])["items"]], [25, 8])
 
 
+    def test_append_uploaded_media(self):
+        st, a, _ = self.c.req("PUT", "/api/media/upload?filename=ap.png", raw=png_bytes(46, 22), headers={"Content-Type": "application/octet-stream"})
+        st, p, _ = self.c.req("POST", "/api/playlists", {"name": "Uploads", "items": [{"type": "image", "media_id": a["id"], "duration": 5}]})
+        st, r, _ = self.c.req("POST", f"/api/playlists/{p['id']}/append", {"media_ids": [a["id"], 999999]})
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["added"], 1)
+        self.assertEqual([i["type"] for i in r["items"]], ["image", "image"])
+        self.assertIsNone(r["items"][1]["duration"])  # follows the playlist's image duration
+        st, r, _ = self.c.req("POST", f"/api/playlists/{p['id']}/append", {"media_ids": []})
+        self.assertEqual(st, 400)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
