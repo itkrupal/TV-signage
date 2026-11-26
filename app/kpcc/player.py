@@ -296,7 +296,10 @@ class PlayerManager:
                 continue
             target = self.app.displays.resolve_target(s)
             prev = self.launched.get(sid) or {}
-            sig = lambda t: (t.get("ok"), t.get("connector"), t.get("x"), t.get("y"), t.get("width"), t.get("height"))
+            # Only a different display or size needs a new window. When another monitor is unplugged/replugged the
+            # TV's position in the desktop layout shifts, but GNOME keeps a fullscreen window on its own monitor,
+            # so restarting the player would only interrupt the screen.
+            sig = lambda t: (t.get("ok"), t.get("connector"), t.get("width"), t.get("height"))
             if sig(target) != sig(prev.get("target") or {}):
                 why = target.get("reason") or "display layout changed"
                 self.app.events.info("player", f"Screen {sid}: moving player — {why}")

@@ -319,11 +319,15 @@ class DisplayManager:
         if st["backend"] != "mutter":
             return False
         by_key = {m["key"]: m for m in st["monitors"]}
+        by_conn = {m["connector"]: m for m in st["monitors"]}
+        if len(st["monitors"]) < len(prof["monitors"]):
+            return False  # a profiled display is unplugged: leave layout to GNOME until it is back
         cfg_mons, drift = [], False
         for pm in prof["monitors"]:
-            m = by_key.get(pm["key"])
+            # same display, or a different one on the same port (e.g. the TV now behind an HDMI extender)
+            m = by_key.get(pm["key"]) or by_conn.get(pm["connector"])
             if not m:
-                return False  # a profiled display is absent: leave layout to GNOME
+                return False
             if not pm.get("enabled", True):
                 drift |= m["enabled"]
                 continue
