@@ -266,7 +266,23 @@ def assets_version(app) -> str:
 
 @R("GET", "/api/health", auth="public")
 def health(app, req):
-    return {"ok": True, "version": VERSION, "assets": assets_version(app), "time": time.time(), "tz": time.strftime("%Z")}
+    return {"ok": True, "service": "kpcc-signage", "version": VERSION, "assets": assets_version(app),
+            "time": time.time(), "tz": time.strftime("%Z")}
+
+
+@R("GET", "/api/discover", auth="public")
+def discover(app, req):
+    """Identity for LAN discovery (the mobile app scans the subnet and calls this): who we are and,
+    without signing in, a one-word state per screen. Nothing here reveals content or configuration."""
+    screens = []
+    for s in app.content.screens():
+        try:
+            playback = app.player.status(s["id"])["playback"]
+        except Exception:
+            playback = "unknown"
+        screens.append({"id": s["id"], "name": s["name"], "enabled": bool(s.get("enabled", True)), "playback": playback})
+    return {"service": "kpcc-signage", "name": app.db.get_setting("system_name", "KPCC Signage"), "version": VERSION,
+            "port": app.server.server_address[1] if app.server else int(app.config.get("port", 8080)), "time": time.time(), "screens": screens}
 
 
 # ---------------------------------------------------------------- auth

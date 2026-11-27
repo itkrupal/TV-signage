@@ -539,5 +539,19 @@ class BackendTest(unittest.TestCase):
         st, r, _ = self.c.req("POST", f"/api/playlists/{p['id']}/append", {"media_ids": []})
         self.assertEqual(st, 400)
 
+    def test_discover_identity_is_public(self):
+        anon = Client(self.base)
+        st, d, _ = anon.req("GET", "/api/discover")
+        self.assertEqual(st, 200)
+        self.assertEqual(d["service"], "kpcc-signage")
+        self.assertEqual(d["port"], self.port)
+        self.assertTrue(d["name"] and d["version"])
+        self.assertTrue(d["screens"])
+        s0 = d["screens"][0]
+        self.assertEqual(set(s0), {"id", "name", "enabled", "playback"})
+        self.assertIn(s0["playback"], ("stopped", "starting", "unresponsive", "playing", "idle", "unknown"))
+        self.assertNotIn("player_token", json.dumps(d))
+        self.assertEqual(anon.req("GET", "/api/health")[1]["service"], "kpcc-signage")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

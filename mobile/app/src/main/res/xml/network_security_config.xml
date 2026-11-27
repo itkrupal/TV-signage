@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KPCC Signage servers live on the local network and speak plain HTTP on port 8080; their
+     addresses are not known in advance, so cleartext is allowed. Nothing is sent to the internet
+     except YouTube thumbnails (HTTPS). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>
