@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -126,7 +127,7 @@ class KpccApi(baseUrl: String, base: OkHttpClient = sharedClient) {
     }
 
     /** Raw bytes (e.g. kpcc.log, backup download). */
-    suspend fun download(path: String, sink: (okio.BufferedSource) -> Unit) {
+    suspend fun download(path: String, sink: (okio.BufferedSource) -> Unit) = withContext(Dispatchers.IO) {
         val call = client.newCall(Request.Builder().url(url(path)).build())
         val resp = call.await()
         resp.use {
@@ -173,9 +174,13 @@ class KpccApi(baseUrl: String, base: OkHttpClient = sharedClient) {
         awaitClose { call.cancel() }
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun execute(call: Call): JsonElement {
+    /**
+     * The body is read on the IO dispatcher, never on the caller's thread: screens call the API from the
+     * main thread, and Android throws NetworkOnMainThreadException on any socket read there.
+     */
+    private suspend fun execute(call: Call): JsonElement = withContext(Dispatchers.IO) {
         val resp = call.await()
-        return resp.use { r ->
+        resp.use { r ->
             val text = r.body?.string().orEmpty()
             val data = if (text.isBlank()) JsonNull else runCatching { parseJson(text) }.getOrElse { JsonNull }
             if (!r.isSuccessful) {

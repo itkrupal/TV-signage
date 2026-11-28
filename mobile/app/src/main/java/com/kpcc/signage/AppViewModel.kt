@@ -145,7 +145,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 0 -> "Cannot reach ${server.host}:${server.port} — ${e.message}"
                 else -> e.message
             }
-        } catch (e: Exception) { e.message ?: "Sign-in failed" }
+        } catch (e: Exception) { "Sign-in failed: " + (e.message ?: e.javaClass.simpleName) }
     }
 
     private fun open(s: Session) {

@@ -103,7 +103,7 @@ class Loader<T>(private val scope: CoroutineScope, private val block: suspend ()
     fun reload() {
         scope.launch {
             loading = true
-            try { data = block(); error = null } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Failed" }
+            try { data = block(); error = null } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName }
             loading = false
         }
     }
@@ -129,7 +129,7 @@ class Actions(private val scope: CoroutineScope, private val toaster: Toaster, p
             busy = key
             try { if (session != null) session.guard { block() } else block(); success?.let { toaster.show(it) } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { toaster.show(e.message ?: "Failed", error = true) }
+            catch (e: Exception) { toaster.show(e.message ?: e.javaClass.simpleName, error = true) }
             finally { busy = null }
         }
     }
