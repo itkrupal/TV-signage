@@ -7,3 +7,4 @@ captures/
 .kotlin/
 *.keystore
 !debug.keystore
+dist/
