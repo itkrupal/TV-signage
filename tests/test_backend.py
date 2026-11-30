@@ -553,5 +553,21 @@ class BackendTest(unittest.TestCase):
         self.assertNotIn("player_token", json.dumps(d))
         self.assertEqual(anon.req("GET", "/api/health")[1]["service"], "kpcc-signage")
 
+    def test_item_and_playlist_volume(self):
+        st, a, _ = self.c.req("PUT", "/api/media/upload?filename=vv.png", raw=png_bytes(48, 22), headers={"Content-Type": "application/octet-stream"})
+        st, p, _ = self.c.req("POST", "/api/playlists", {"name": "Vol", "settings": {"video_volume": 0.5}, "items": [
+            {"type": "youtube", "options": {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "volume": 0.3}},
+            {"type": "youtube", "options": {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}}]})
+        self.assertEqual(st, 200, p)
+        self.assertEqual(p["settings"]["video_volume"], 0.5)
+        m = self.app.manifest.build(1, p["id"])
+        self.assertEqual([i["options"]["volume"] for i in m["items"]], [0.3, 0.5])  # own, then playlist default
+        st, p2, _ = self.c.req("PUT", f"/api/playlists/{p['id']}", {"settings": {"video_volume": None}})
+        m = self.app.manifest.build(1, p["id"])
+        self.assertEqual(m["items"][1]["options"]["volume"], 0.8)  # screen default
+        st, e, _ = self.c.req("POST", "/api/playlists", {"name": "Bad", "items": [
+            {"type": "youtube", "options": {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "volume": 3}}]})
+        self.assertEqual(st, 400)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

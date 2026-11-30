@@ -86,6 +86,8 @@ class ManifestService:
             """Appends a playlist's enabled items. A 'playlist' item plays another playlist in its place (one level
             deep, so queues cannot loop into themselves); its slides keep their own playlist's design and defaults."""
             ps = p["settings"] or {}
+            # sound level: the item's own, else this playlist's default, else the screen's
+            vol = lambda o: next(v for v in (o.get("volume"), ps.get("video_volume"), s["video"]["volume"]) if v is not None)
             ref = str(p["id"])
             if ref not in designs:
                 designs[ref] = self.resolve_design(ps.get("design"), use_board)
@@ -131,10 +133,10 @@ class ManifestService:
                         skipped.append({"id": iid, "reason": "invalid link"})
                         continue
                     o = {**o, "muted": s["video"]["muted"] if o.get("muted") is None else o["muted"],
-                         "volume": s["video"]["volume"], "fit": o.get("fit") or "contain"}
+                         "volume": vol(o), "fit": o.get("fit") or "contain"}
                 if t == "video":
                     o = {**o, "muted": s["video"]["muted"] if o.get("muted") is None else o["muted"],
-                         "volume": s["video"]["volume"] if o.get("volume") is None else o["volume"],
+                         "volume": vol(o),
                          "max_seconds": s["video"]["max_seconds"]}
                 if t in ("image", "video"):
                     o = {**o, "fit": o.get("fit") or s["fit"], "backdrop": o.get("backdrop") or s["backdrop"]}

@@ -305,6 +305,7 @@ export function renderYouTube(item, ctx) {
       ready = true; clearInterval(poke);
       send({ event: "command", func: "addEventListener", args: ["onStateChange"] });
       send({ event: "command", func: "addEventListener", args: ["onError"] });
+      if (o.volume != null) send({ event: "command", func: "setVolume", args: [Math.round(Math.max(0, Math.min(1, o.volume)) * 100)] });
       resolveReady();
     }
     if (d.event === "onError") fail(`YouTube: ${YT_ERRORS[d.info] || `error ${d.info}`} (${item.title})`);

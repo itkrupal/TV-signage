@@ -68,7 +68,7 @@ ITEM_OPTION_DEFAULTS = {
     "promo": {"title": "", "subtitle": "", "body": "", "footer": "", "badge": "", "media_side": "left",
               "accent": "", "show_clock": True, "fit": "cover"},
     # YouTube video / live / playlist, or a direct stream URL (MP4, WebM, HLS)
-    "youtube": {"url": "", "muted": None, "start": 0, "captions": False, "fit": None},
+    "youtube": {"url": "", "muted": None, "start": 0, "captions": False, "fit": None, "volume": None},
 }
 # QR payload fields, shared by the "Scan me" slide and the screen-design overlay
 QR_FIELDS = {"kind": "link", "url": "", "text": "", "name": "", "org": "", "phone": "", "email": "", "website": "",
@@ -371,6 +371,9 @@ class Content:
                                "transition_ms": _num(s.get("transition_ms"), "Transition time", 0, 5000),
                                "image_duration": _num(s.get("image_duration"), "Image duration", 1, 3600),
                                "shuffle": bool(s.get("shuffle", False)),
+                               # default sound level for this playlist's videos and YouTube links (None = screen default)
+                               "video_volume": None if s.get("video_volume") in (None, "") else
+                               _num(s.get("video_volume"), "Video volume", 0, 1, False),
                                "design": self.clean_design(s.get("design")),
                                "music": self.clean_music(s.get("music"))}
         return out
@@ -490,6 +493,8 @@ class Content:
             opts["ratio"] = _num(opts["ratio"], "Split ratio", 0.2, 0.6, False)
         if "accent" in opts and opts["accent"] and not re.fullmatch(r"#[0-9a-fA-F]{6}", opts["accent"]):
             raise HTTPError(400, "Accent must be a #RRGGBB colour")
+        if t in ("video", "youtube") and "volume" in opts:  # 0..1, or None = the playlist's / screen's default
+            opts["volume"] = None if opts["volume"] in (None, "") else _num(opts["volume"], "Volume", 0, 1, False)
         if opts.get("frame") not in (None, "design", "full"):
             opts["frame"] = "design"
         if t == "playlist":

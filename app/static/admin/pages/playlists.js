@@ -41,6 +41,18 @@ const mergeDesign = (d) => ({ ...DESIGN_DEFAULT, ...(d || {}), side: { ...DESIGN
 const blank = (type, extra = {}) => ({ type, title: "", media_id: null, clock_board_id: null, duration: null, enabled: true, transition: null, options: {}, ...extra });
 const key = () => Math.random().toString(36).slice(2);
 
+// Sound level 0..1, or null = inherit (shown as a checkbox + slider).
+function VolumeField({ label, value, onChange, inherit, hint }) {
+  const on = value != null;
+  return html`<${Field} label=${label} hint=${hint}>
+    <div class="vol-field">
+      <label class="vol-inherit"><input type="checkbox" checked=${!on} onChange=${(e) => onChange(e.target.checked ? null : 0.8)}/> ${inherit}</label>
+      <div class="row vol-row ${on ? "" : "off"}"><${Icon} name="volume" size=${16}/>
+        <input type="range" min="0" max="100" step="5" disabled=${!on} value=${Math.round((value ?? 0.8) * 100)}
+          onInput=${(e) => onChange(Number(e.target.value) / 100)}/>
+        <b class="vol-val">${on ? `${Math.round(value * 100)}%` : "—"}</b></div></div></${Field}>`;
+}
+
 function itemThumb(it) { return it.type === "youtube" ? ytThumb(it.options?.url) : it.thumb; }
 let PL_INDEX = {}; // playlist id -> summary, for queued playlist items
 function itemTitle(it) {
@@ -148,7 +160,7 @@ function Editor({ id, boards, playlists, onListChange }) {
       : type === "split" ? { ...blank("split", { clock_board_id: b.id, title: "Clock + Banner", duration: 20, options: { clock_side: "right", ratio: 0.36, max_cities: 4 } }), board_name: b.name }
       : type === "promo" ? blank("promo", { title: "Information screen", duration: 30, options: { badge: "RECEPTION", title: "Welcome", subtitle: "", body: "", footer: "", media_side: "left", show_clock: true } })
       : type === "qr" ? blank("qr", { title: "Scan me", duration: 20, options: { ...DESIGN_DEFAULT.qr, kind: "contact", title: "Scan me", subtitle: "", accent: "" } })
-      : blank("youtube", { title: "", duration: null, options: { url: "", muted: null, start: 0, captions: false } });
+      : blank("youtube", { title: "", duration: null, options: { url: "", muted: null, start: 0, captions: false, volume: null } });
     n._k = key(); n._new = true;
     setEditing(n);
   };
@@ -206,7 +218,7 @@ function Editor({ id, boards, playlists, onListChange }) {
         <div class="title" onClick=${() => setEditing(it)}><b>${itemTitle(it)}</b>
           <span><${Icon} name=${TYPE_META[it.type].icon} size=${12}/>${it.type === "playlist"
             ? `${PL_INDEX[it.options?.playlist_id]?.enabled_items ?? 0} items · ≈ ${dur(itemSeconds(it, st))} · plays with its own design`
-            : `${TYPE_META[it.type].label} · ${itemSeconds(it, st) ? `${Math.round(itemSeconds(it, st))} s${it.type === "image" && !it.duration ? " (default)" : ""}` : it.type === "youtube" ? "until it ends" : "auto"}`}
+            : `${TYPE_META[it.type].label} · ${itemSeconds(it, st) ? `${Math.round(itemSeconds(it, st))} s${it.type === "image" && !it.duration ? " (default)" : ""}` : it.type === "youtube" ? "until it ends" : "auto"}${it.options?.volume != null && !it.options?.muted ? ` · vol ${Math.round(it.options.volume * 100)}%` : ""}`}
             ${it.options?.frame === "full" && st.design.layout !== "full" ? html` · <${Badge}>Full screen</${Badge}>` : null}
             ${it.media_status === "missing" ? html`<${Badge} kind="danger">File missing</${Badge}>` : null}</span></div>
         <div class="acts">
@@ -231,6 +243,12 @@ function Editor({ id, boards, playlists, onListChange }) {
               onInput=${(v) => setSettings({ image_duration: v || null })}/><span class="addon">sec</span></div>
             ${items.some((i) => i.type === "image" && i.duration) ? html`<${Button} small onClick=${() => change((a) => a.map((x) => x.type === "image" ? { ...x, duration: null } : x))}
               title="Clears the images' own durations so they all use this value">Use for all images</${Button}>` : null}</div></${Field}>
+          <${VolumeField} label="Video & YouTube volume" value=${st.video_volume ?? null} onChange=${(v) => setSettings({ video_volume: v })}
+            inherit="Use the screen's default volume" hint=${(() => { const own = items.filter((i) => (i.type === "video" || i.type === "youtube") && i.options?.volume != null).length;
+              return own ? `${own} item${own > 1 ? "s have their" : " has its"} own volume` : "Every video and YouTube item in this playlist uses this"; })()}/>
+          ${items.some((i) => (i.type === "video" || i.type === "youtube") && i.options?.volume != null) ? html`<div class="row" style="align-self:end">
+            <${Button} small onClick=${() => change((a) => a.map((x) => x.type === "video" || x.type === "youtube" ? { ...x, options: { ...x.options, volume: null } } : x))}
+              title="Clears the items' own volume so they all use this value">Use for all videos</${Button}></div>` : null}
           <div class="full"><${Toggle} checked=${st.shuffle} label="Shuffle the order on every loop" onChange=${(v) => setSettings({ shuffle: v })}/></div>
         </div>
         <hr class="sep"/>
@@ -501,7 +519,9 @@ function ItemEditor({ item, boards, design, onClose, onSave, playlistId }) {
       ${it.type === "image" ? html`<div class="full"><${Toggle} checked=${o.zoom} label="Slow zoom (Ken Burns effect)" onChange=${(v) => setO({ zoom: v })}/></div>` : null}
       ${it.type === "video" || it.type === "youtube" ? html`
         <${Field} label="Sound"><${Select} value=${o.muted == null ? "" : o.muted ? "1" : "0"} onChange=${(v) => setO({ muted: v === "" ? null : v === "1" })}
-          options=${[["", "Screen default"], ["1", "Muted"], ["0", "With sound"]]}/></${Field}>` : null}
+          options=${[["", "Screen default"], ["1", "Muted"], ["0", "With sound"]]}/></${Field}>
+        <${VolumeField} label="Volume" value=${o.volume ?? null} onChange=${(v) => setO({ volume: v })} inherit="Use the playlist's video volume"
+          hint=${o.muted ? "Muted — the volume applies when sound is on" : "Only for this item"}/>` : null}
       ${it.type === "video" ? html`<${Field} label="Play count" hint="Loop the video this many times"><${Input} type="number" min="1" max="20" value=${o.plays || 1} onInput=${(v) => setO({ plays: v || 1 })}/></${Field}>` : null}
       ${it.type === "youtube" ? html`
         <${Field} label="Start at" hint="Skip an intro"><div class="input-group"><${Input} type="number" min="0" value=${o.start || ""} placeholder="0" onInput=${(v) => setO({ start: v || 0 })}/><span class="addon">sec</span></div></${Field}>
