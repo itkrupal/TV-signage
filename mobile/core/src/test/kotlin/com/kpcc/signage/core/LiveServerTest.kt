@@ -145,14 +145,14 @@ class LiveServerTest {
         admin.streamCheck("https://youtu.be/dQw4w9WgXcQ")
         val body = obj(
             "name" to "mobile-test playlist", "description" to "from the app",
-            "settings" to obj("transition" to "fade", "image_duration" to 9, "shuffle" to false, "design" to design),
+            "settings" to obj("transition" to "fade", "image_duration" to 9, "shuffle" to false, "video_volume" to 0.5, "design" to design),
             "items" to listOf(
                 obj("type" to "promo", "title" to "Info", "media_id" to null, "clock_board_id" to null, "duration" to 15, "enabled" to true,
                     "transition" to null, "options" to obj("title" to "Welcome", "body" to "a\nb", "show_clock" to true)),
                 obj("type" to "qr", "title" to "Scan", "media_id" to null, "clock_board_id" to null, "duration" to 20, "enabled" to true,
                     "transition" to null, "options" to deepMerge(DesignDefaults.qr, obj("kind" to "wifi", "ssid" to "Guest", "password" to "pw12345678"))),
                 obj("type" to "youtube", "title" to "Video", "media_id" to null, "clock_board_id" to null, "duration" to null, "enabled" to true,
-                    "transition" to null, "options" to obj("url" to "https://youtu.be/dQw4w9WgXcQ", "muted" to null, "start" to 0, "captions" to false)),
+                    "transition" to null, "options" to obj("url" to "https://youtu.be/dQw4w9WgXcQ", "muted" to null, "start" to 0, "captions" to false, "volume" to 0.3)),
                 obj("type" to "playlist", "title" to "", "media_id" to null, "clock_board_id" to null, "duration" to null, "enabled" to true,
                     "transition" to null, "options" to obj("playlist_id" to other.i("id"))),
             ))
@@ -162,6 +162,9 @@ class LiveServerTest {
         assertEquals(4, saved.a("items").size)
         assertEquals("lband", saved.o("settings").o("design").s("layout"))
         assertEquals(true, saved.o("settings").o("design").o("qr").b("enabled"))
+        // volume: playlist default + per-item override (what the playlist editor sends)
+        assertEquals(0.5, saved.o("settings").d("video_volume"))
+        assertEquals(0.3, saved.a("items").objects().first { it.s("type") == "youtube" }.o("options").d("volume"))
         val dup = admin.duplicatePlaylist(id)
         admin.manifest(1, id)
         admin.deletePlaylist(dup.i("id"))

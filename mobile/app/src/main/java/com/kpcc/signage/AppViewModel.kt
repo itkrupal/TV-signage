@@ -12,6 +12,8 @@ import com.kpcc.signage.core.ScanEvent
 import com.kpcc.signage.core.Subnet
 import com.kpcc.signage.core.o
 import com.kpcc.signage.core.s
+import com.kpcc.signage.data.Link
+import com.kpcc.signage.data.LinkNet
 import com.kpcc.signage.data.LocalNetwork
 import com.kpcc.signage.data.LoginProfile
 import com.kpcc.signage.data.SavedServer
@@ -55,9 +57,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** One-off messages for the server list (e.g. "signed out — sign in again"). */
     val notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
+    /** The phone's networks, used to label each server with the link it is reached over. */
+    private var links: List<LinkNet> = emptyList()
+    private fun refreshLinks(): List<LinkNet> = LocalNetwork.links(getApplication()).also { links = it }
+
     init {
+        refreshLinks()
         refreshKnown()
-        if (servers.servers.value.isEmpty()) scan()
+        if (servers.servers.value.isEmpty()) scan() else viewModelScope.launch { checkUsb() }
+    }
+
+    /**
+     * USB cable: with `adb reverse` running on the PC (scripts/usb-connect.sh), the server answers on
+     * 127.0.0.1 on the phone. Probes it on the scan ports and lists it as a "USB cable" server.
+     */
+    suspend fun checkUsb(): FoundServer? {
+        for (p in ports()) {
+            val f = discovery.probe(LocalNetwork.USB_HOST, p)
+            if (f != null) { record(f); return f }
+        }
+        return null
     }
 
     fun ports(): List<Int> = servers.scanPorts.split(',', ' ', ';').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..65535 }
@@ -67,14 +86,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scan() {
         scanJob?.cancel()
-        val subnets = LocalNetwork.subnets(getApplication())
-        if (subnets.isEmpty()) {
-            _scan.value = ScanUi(message = "Not connected to Wi-Fi or a local network. Connect to the same network as the signage PC, or add its address by hand.")
-            return
-        }
-        _scan.value = ScanUi(running = true, subnets = subnets)
+        val subnets = refreshLinks().map { it.subnet }
+        _scan.value = ScanUi(running = true, subnets = subnets, message = if (subnets.isEmpty())
+            "Not connected to Wi-Fi or a local network. Checking the USB cable link only — or add the PC's address by hand." else null)
         scanJob = viewModelScope.launch {
-            val known = servers.servers.value.map { it.host }
+            // the USB cable address is probed first, then saved servers, then the subnets nearest-first
+            val known = listOf(LocalNetwork.USB_HOST) + servers.servers.value.map { it.host }
             discovery.scan(subnets, ports(), extraHosts = known).collect { ev ->
                 when (ev) {
                     is ScanEvent.Started -> _scan.value = _scan.value.copy(total = ev.total)
@@ -90,7 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun record(f: FoundServer, manual: Boolean = false) {
         servers.upsert(SavedServer(f.host, f.port, f.name, f.version, lastSeen = System.currentTimeMillis(), addedManually = manual))
-        _status.value = _status.value + (f.key to ServerStatus(true, f.screens, f.method, f.note, f.latencyMs))
+        _status.value = _status.value + (f.key to ServerStatus(true, f.screens, f.method, f.note, f.latencyMs, LocalNetwork.linkFor(f.host, links)))
     }
 
     /** Re-probes saved servers so the list shows who is online and each screen's state. */
@@ -99,8 +116,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val list = servers.servers.value
             val r = discovery.probeAll(list.map { it.host to it.port })
             _status.value = _status.value + r.mapValues { (k, f) ->
-                if (f != null) { servers.upsert(servers.get(k)!!.copy(name = f.name, version = f.version, lastSeen = System.currentTimeMillis())) ; ServerStatus(true, f.screens, f.method, f.note, f.latencyMs) }
-                else ServerStatus(false, emptyList(), "", "Not answering", 0)
+                val link = LocalNetwork.linkFor(k.substringBeforeLast(':'), links)
+                if (f != null) { servers.upsert(servers.get(k)!!.copy(name = f.name, version = f.version, lastSeen = System.currentTimeMillis())) ; ServerStatus(true, f.screens, f.method, f.note, f.latencyMs, link) }
+                else ServerStatus(false, emptyList(), "", if (link == Link.UsbAdb) "USB cable not connected" else "Not answering", 0, link)
             }
         }
     }

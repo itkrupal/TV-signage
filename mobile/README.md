@@ -20,7 +20,7 @@ mobile/
 | Overview | Stat tiles, live CPU/RAM sparklines, per-screen card with a **native follow-mode mirror of the TV** ("now playing", progress, why it plays), recent activity, player controls. Updated live from `/api/admin/events` |
 | Live Preview | Screen output (follows the TV item by item) or a playlist preview, "On the TV now", **Switch channel now** (playlist or YouTube link, duration), remote control (previous/next/apply now/identify/reload/restart) |
 | Media Library | Filterable grid, detail pane (image/video/audio preview, title/category/tags, delete), **upload with "add to playlist"** (existing or new playlist, created once the first file uploads), **multi-select with range select** (long-press, or Shift+tap and Ctrl+A with a keyboard), bulk delete, bulk add to playlist, rescan, folder browser |
-| Playlists | List-detail editor: items (enable, reorder, edit, remove, per-item preview), all 8 item types incl. **queued playlists**, settings (transition, image duration, shuffle), **screen design** (full / side panel / ticker / L-band, ads, logo, **QR zone or corner**) with a live native preview, **Save** and **Save & apply now** |
+| Playlists | List-detail editor: items (enable, reorder, edit, remove, per-item preview), all 8 item types incl. **queued playlists**, per-item **volume** for video/YouTube (or the playlist default), settings (transition, image duration, shuffle, **video volume**), **screen design** (full / side panel / ticker / L-band, ads, logo, **QR zone or corner**) with a live native preview, **Save** and **Save & apply now** |
 | World Clocks | Board list, live native clock preview, cities (search, custom, label, reference city, reorder), all board settings |
 | Music | Per-screen background music: library tracks + YouTube links, volume, ducking, shuffle, mini-player corner, now playing |
 | Schedule | Decision ladder, on-air + next change per screen, weekly programme guide, presets, time-slot editor with time/date pickers, channel switcher |
@@ -72,6 +72,42 @@ mid-upload loses nothing.
    add the network under Settings → Network & security → Allowed client networks.
 
 If the scan finds nothing (guest Wi-Fi with client isolation, VPN, emulator), use **Add by address**.
+
+## Connecting with a USB cable (no Wi-Fi)
+
+The phone or tablet can reach the signage PC over its USB cable in two ways. The server list shows which
+link each entry uses: **Wi-Fi**, **USB cable** or **USB tethering**. The app also explains both options under
+*Connect with a USB cable instead* on the start screen.
+
+**1. USB cable with `adb reverse` (recommended).** It works with Wi-Fi off and needs no network settings.
+
+* Phone: Settings → About phone → tap *Build number* 7 times → Developer options → **USB debugging** on.
+* Signage PC, once (as the desktop user, from the repo):
+
+  ```bash
+  scripts/usb-connect.sh install
+  ```
+
+  ```bash
+  sudo scripts/usb-connect.sh install-udev
+  ```
+
+  The first command installs a systemd **user** service that watches for authorised Android devices and runs
+  `adb reverse tcp:8080 tcp:8080` for each one (port: `KPCC_PORT`). The second (sudo) adds a udev rule so the
+  desktop user may talk to any Android device's adb interface. It needs `adb`: either `sudo apt install adb`
+  or the SDK's `~/Android/Sdk/platform-tools/adb`.
+* Plug in and tap **Allow** on the phone's USB debugging prompt (tick *Always allow from this computer*).
+* In the app: **Scan**, or *Connect with a USB cable instead* → **Check USB cable**. The server shows up as
+  `127.0.0.1:8080 · Connected via USB cable`.
+
+`scripts/usb-connect.sh status` lists devices and their reverse ports; `uninstall` removes the service. The
+server sees these requests as coming from `127.0.0.1`, which is always allowed.
+
+**2. USB tethering.** Plug in, then on the phone: Settings → Network → Hotspot & tethering → **USB tethering**.
+The PC gets an address on the phone's tether network (often `192.168.42.x`). The app scans that interface
+(`rndis0`/`usb0`/`ncm0`) along with Wi-Fi and labels the server *USB tethering*. The PC's tether network must be
+in *Allowed client networks*; the private ranges are allowed by default. On the PC, NetworkManager may prefer
+the phone's link for internet traffic, so method 1 is the cleaner choice for a signage PC.
 
 ## Security notes
 

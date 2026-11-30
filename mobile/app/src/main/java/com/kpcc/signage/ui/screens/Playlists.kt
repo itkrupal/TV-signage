@@ -363,6 +363,9 @@ private fun Editor(ed: PlaylistEditor, index: Map<Int, JsonObject>, boards: List
                             hint = if (own > 0) "$own image(s) have their own duration and ignore this" else "Every image in this playlist uses this")
                         if (own > 0) BusyButton("Use for all images", { ed.change { for (k in ed.items.indices) if (ed.items[k].s("type") == "image") ed.items[k] = ed.items[k].with("duration", null) } })
                         Toggle("Shuffle the order on every loop", st.b("shuffle"), { v -> ed.setSettings("shuffle" to v) })
+                        val vv = st["video_volume"].dbl() ?: 0.8
+                        SliderField("Video volume · ${(vv * 100).toInt()}%", vv, 0.0..1.0, 0.05, { v -> ed.setSettings("video_volume" to v) },
+                            hint = "Default for every video and YouTube item in this playlist; an item can set its own")
                     }
                     Callout(if (p.b("is_default")) "When does this playlist play? It is the default playlist: it plays whenever no schedule or override is active."
                         else "When does this playlist play? Only when a schedule or “Switch channel now” selects it, or when it is a screen's default on the Displays page.", Kind.Info)
@@ -524,6 +527,15 @@ private fun ItemEditor(item: JsonObject, boards: List<JsonObject>, ed: PlaylistE
                     }
                     if (type == "video" || type == "youtube") Dropdown("Sound", when { o.isNull("muted") -> ""; o.b("muted") -> "1"; else -> "0" },
                         listOf("" to "Screen default", "1" to "Muted", "0" to "With sound"), { v -> setO("muted" to when (v) { "" -> null; "1" -> true; else -> false }) })
+                    if (type == "video" || type == "youtube") {
+                        // options.volume: 0..1, or null = the playlist's video volume
+                        val own = !o.isNull("volume")
+                        val plDefault = ed.settings["video_volume"].dbl() ?: 0.8
+                        Toggle("Use the playlist's video volume", !own, { v -> setO("volume" to if (v) null else plDefault) },
+                            sub = "Playlist default: ${(plDefault * 100).toInt()}% · set in the playlist's Settings tab")
+                        if (own) SliderField("Volume · ${(o.d("volume") * 100).toInt()}%", o.d("volume"), 0.0..1.0, 0.05, { v -> setO("volume" to v) },
+                            hint = "Only matters when this item plays with sound")
+                    }
                     if (type == "youtube") {
                         NumberField("Start at", o.i("start").takeIf { x -> x > 0 }, { v -> setO("start" to (v ?: 0)) }, suffix = "sec", hint = "Skip an intro")
                         Toggle("Show YouTube captions when available", o.b("captions"), { v -> setO("captions" to v) })

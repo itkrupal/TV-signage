@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiFind
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kpcc.signage.AppViewModel
 import com.kpcc.signage.core.playbackBadge
+import com.kpcc.signage.data.Link
 import com.kpcc.signage.data.LoginProfile
 import com.kpcc.signage.data.SavedServer
 import com.kpcc.signage.data.ServerStatus
@@ -143,6 +146,7 @@ private fun ServerList(vm: AppViewModel, onOpen: (SavedServer) -> Unit) {
 @Composable
 private fun ScanCard(vm: AppViewModel, scan: com.kpcc.signage.ScanUi) {
     var ports by remember { mutableStateOf(vm.servers.scanPorts) }
+    var usb by remember { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,7 +156,8 @@ private fun ScanCard(vm: AppViewModel, scan: com.kpcc.signage.ScanUi) {
                     Text(if (scan.running) "Scanning the local network…" else "Network scan", style = MaterialTheme.typography.titleMedium)
                     Muted(when {
                         scan.running -> "${scan.subnets.joinToString()} · port ${vm.ports().joinToString()} · ${scan.done} of ${scan.total}"
-                        scan.lastMillis != null -> "Checked ${scan.total} addresses on ${scan.subnets.joinToString()} in ${"%.1f".format(scan.lastMillis / 1000.0)} s · ${scan.lastFound} found"
+                        scan.lastMillis != null && scan.subnets.isEmpty() -> "Checked the USB cable link in ${"%.1f".format(scan.lastMillis / 1000.0)} s · ${scan.lastFound} found"
+                        scan.lastMillis != null -> "Checked ${scan.total} addresses on ${scan.subnets.joinToString()} + USB in ${"%.1f".format(scan.lastMillis / 1000.0)} s · ${scan.lastFound} found"
                         else -> "Looks for KPCC Signage on every address of this Wi-Fi network"
                     })
                 }
@@ -162,8 +167,42 @@ private fun ScanCard(vm: AppViewModel, scan: com.kpcc.signage.ScanUi) {
             if (scan.running) LinearProgressIndicator(progress = { if (scan.total > 0) scan.done.toFloat() / scan.total else 0f }, Modifier.fillMaxWidth())
             scan.message?.let { Callout(it, Kind.Warn) }
             Field("Ports to scan", ports, { ports = it; vm.setPorts(it) }, hint = "Admin port of the signage PC (default 8080). Several: 8080, 8099")
+            TextButton({ usb = true }) { Icon(Icons.Outlined.Usb, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Connect with a USB cable instead") }
         }
     }
+    if (usb) UsbGuideDialog(vm) { usb = false }
+}
+
+/** How to reach the signage PC over a USB cable: adb reverse (USB debugging) or USB tethering. */
+@Composable
+private fun UsbGuideDialog(vm: AppViewModel, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<String?>(null) }
+    var ok by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onClose, icon = { Icon(Icons.Outlined.Usb, null) }, title = { Text("Connect with a USB cable") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Option 1 · USB cable (recommended)", fontWeight = FontWeight.SemiBold)
+            Muted("1. On this phone: Settings → About phone → tap “Build number” 7 times, then Developer options → turn on USB debugging.\n" +
+                "2. Once, on the signage PC:  scripts/usb-connect.sh install  (and  sudo scripts/usb-connect.sh install-udev).\n" +
+                "3. Plug the phone into the signage PC and tap “Allow” on the USB debugging prompt (tick “Always allow”).\n" +
+                "4. Tap Check below. The server appears in the list as “USB cable” (127.0.0.1) and works without Wi-Fi.")
+            Text("Option 2 · USB tethering", fontWeight = FontWeight.SemiBold)
+            Muted("Plug in, then on the phone: Settings → Network → Hotspot & tethering → USB tethering. The PC gets an address from the phone; press Scan — the server is listed as “USB tethering”.")
+            result?.let { Callout(it, if (ok) Kind.Ok else Kind.Warn) }
+        }
+    }, confirmButton = {
+        BusyButton("Check USB cable", {
+            scope.launch {
+                busy = true
+                val f = vm.checkUsb()
+                ok = f != null
+                result = if (f != null) "Found “${f.name}” over the USB cable (127.0.0.1:${f.port}). It is now in the server list." else
+                    "No server on the USB cable yet. Check that USB debugging is on, the prompt on the phone was allowed, and the helper runs on the PC (scripts/usb-connect.sh status)."
+                busy = false
+            }
+        }, busy = busy, primary = true)
+    }, dismissButton = { TextButton(onClose) { Text(if (ok) "Done" else "Close") } })
 }
 
 @Composable
@@ -186,6 +225,14 @@ private fun ServerCard(vm: AppViewModel, s: SavedServer, st: ServerStatus?, onOp
                     else -> Badge("Offline", Kind.Danger, dot = true)
                 }
                 IconButton({ vm.forget(s.key) }) { Icon(Icons.Outlined.Delete, "Forget") }
+            }
+            st?.link?.let { link ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(when (link) { Link.UsbAdb, Link.UsbTether -> Icons.Outlined.Usb; Link.Wifi -> Icons.Outlined.Wifi; else -> Icons.Outlined.Router }, null,
+                        Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Muted("Connected via " + link.label + if (link == Link.UsbAdb) " (adb reverse)" else "")
+                }
             }
             if (st != null && st.screens.isNotEmpty()) Wrap {
                 st.screens.forEach { sc ->

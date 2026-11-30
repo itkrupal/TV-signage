@@ -120,4 +120,5 @@ class ServerStore(context: Context) {
 }
 
 /** Last known live state per server, from discovery (kept in memory). */
-data class ServerStatus(val online: Boolean, val screens: List<ScreenState>, val method: String, val note: String?, val latencyMs: Long)
+data class ServerStatus(val online: Boolean, val screens: List<ScreenState>, val method: String, val note: String?, val latencyMs: Long,
+                        val link: Link = Link.Other)
