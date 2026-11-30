@@ -165,6 +165,10 @@ class LiveServerTest {
         // volume: playlist default + per-item override (what the playlist editor sends)
         assertEquals(0.5, saved.o("settings").d("video_volume"))
         assertEquals(0.3, saved.a("items").objects().first { it.s("type") == "youtube" }.o("options").d("volume"))
+        // null playlist volume = the screen's default; out-of-range is refused
+        admin.savePlaylist(id, body.with("settings", body.o("settings").with("video_volume", null)))
+        assertTrue(admin.playlist(id).o("settings").isNull("video_volume"))
+        try { admin.savePlaylist(id, body.with("settings", body.o("settings").with("video_volume", 1.5))); fail("1.5 must be refused") } catch (e: ApiException) { assertEquals(400, e.status) }
         val dup = admin.duplicatePlaylist(id)
         admin.manifest(1, id)
         admin.deletePlaylist(dup.i("id"))

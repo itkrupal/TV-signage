@@ -363,9 +363,15 @@ private fun Editor(ed: PlaylistEditor, index: Map<Int, JsonObject>, boards: List
                             hint = if (own > 0) "$own image(s) have their own duration and ignore this" else "Every image in this playlist uses this")
                         if (own > 0) BusyButton("Use for all images", { ed.change { for (k in ed.items.indices) if (ed.items[k].s("type") == "image") ed.items[k] = ed.items[k].with("duration", null) } })
                         Toggle("Shuffle the order on every loop", st.b("shuffle"), { v -> ed.setSettings("shuffle" to v) })
-                        val vv = st["video_volume"].dbl() ?: 0.8
-                        SliderField("Video volume · ${(vv * 100).toInt()}%", vv, 0.0..1.0, 0.05, { v -> ed.setSettings("video_volume" to v) },
-                            hint = "Default for every video and YouTube item in this playlist; an item can set its own")
+                        // settings.video_volume: 0..1, or null = the screen's default volume (item → playlist → screen)
+                        val vv = st["video_volume"].dbl()
+                        Toggle("Use the screen's default volume", vv == null, { v -> ed.setSettings("video_volume" to if (v) null else 0.8) },
+                            sub = "For every video and YouTube item in this playlist; an item can set its own")
+                        if (vv != null) SliderField("Video volume · ${(vv * 100).toInt()}%", vv, 0.0..1.0, 0.05, { v -> ed.setSettings("video_volume" to v) })
+                        val ownVol = ed.items.count { (it.s("type") == "video" || it.s("type") == "youtube") && !it.o("options").isNull("volume") }
+                        if (ownVol > 0) BusyButton("Use for all videos ($ownVol set their own)", { ed.change {
+                            for (k in ed.items.indices) { val x = ed.items[k]; if ((x.s("type") == "video" || x.s("type") == "youtube") && !x.o("options").isNull("volume"))
+                                ed.items[k] = x.with("options", x.o("options").with("volume", null)) } } })
                     }
                     Callout(if (p.b("is_default")) "When does this playlist play? It is the default playlist: it plays whenever no schedule or override is active."
                         else "When does this playlist play? Only when a schedule or “Switch channel now” selects it, or when it is a screen's default on the Displays page.", Kind.Info)
@@ -530,9 +536,9 @@ private fun ItemEditor(item: JsonObject, boards: List<JsonObject>, ed: PlaylistE
                     if (type == "video" || type == "youtube") {
                         // options.volume: 0..1, or null = the playlist's video volume
                         val own = !o.isNull("volume")
-                        val plDefault = ed.settings["video_volume"].dbl() ?: 0.8
-                        Toggle("Use the playlist's video volume", !own, { v -> setO("volume" to if (v) null else plDefault) },
-                            sub = "Playlist default: ${(plDefault * 100).toInt()}% · set in the playlist's Settings tab")
+                        val plVol = ed.settings["video_volume"].dbl()
+                        Toggle("Use the playlist's video volume", !own, { v -> setO("volume" to if (v) null else (plVol ?: 0.8)) },
+                            sub = "Playlist: " + (plVol?.let { "${(it * 100).toInt()}%" } ?: "the screen's default volume") + " · set in the playlist's Settings tab")
                         if (own) SliderField("Volume · ${(o.d("volume") * 100).toInt()}%", o.d("volume"), 0.0..1.0, 0.05, { v -> setO("volume" to v) },
                             hint = "Only matters when this item plays with sound")
                     }
