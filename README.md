@@ -39,6 +39,32 @@ Seven analog clock faces. Each one can show Roman numerals, 1–12, 12 · 3 · 6
 | **Live preview and "switch channel now"** | **Full-screen banner** |
 | ![Live preview](docs/screenshots/admin-live-preview.jpg) | ![Banner slide](docs/screenshots/tv-banner.jpg) |
 
+### Multiple displays
+
+The PC reads every connected monitor (connector, model, resolution) from the operating system. Each signage screen
+can run its own playlist on its own HDMI output, and it keeps playing when other monitors are unplugged.
+
+| Detected monitors | One signage screen per display |
+|---|---|
+| ![Two detected displays](docs/screenshots/admin-displays-detected.jpg) | ![Two signage screens](docs/screenshots/admin-displays-screens.jpg) |
+
+### Android app
+
+A native app, not a web view, covers every module of the admin panel. It can manage several signage PCs:
+- **Finding servers:** it scans the network, or you add a server by address or over a USB cable.
+- **Signing in:** saved login profiles are kept encrypted with the Android Keystore.
+- **Server status:** the server list shows which sites are online and what each screen is doing.
+
+![Server list with three signage servers](docs/screenshots/app-multi-server.jpg)
+
+![Phone: overview, displays, playlists, media](docs/screenshots/app-phone-1.jpg)
+
+![Phone: world clocks, schedule, background music](docs/screenshots/app-phone-2.jpg)
+
+The layout adapts to tablets and to foldables such as the Galaxy Z Fold, folded or unfolded:
+
+![Unfolded foldable: overview](docs/screenshots/app-foldable-overview.jpg)
+
 ## Quick start
 
 ```bash

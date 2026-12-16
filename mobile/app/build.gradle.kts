@@ -48,6 +48,7 @@ android {
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty("roborazzi.test.record", "true")
             it.systemProperty("kpcc.devices", System.getProperty("kpcc.devices") ?: "")
+            it.systemProperty("kpcc.extra", System.getProperty("kpcc.extra") ?: "")
             it.maxHeapSize = "3g"
             it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = true }
         }
