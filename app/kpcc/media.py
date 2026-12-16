@@ -32,7 +32,7 @@ ALL_EXT = {**IMAGE_EXT, **VIDEO_EXT, **AUDIO_EXT}
 MIME = {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif",
         "mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska",
         "mp3": "audio/mpeg", "m4a": "audio/mp4", "aac": "audio/aac", "ogg": "audio/ogg", "wav": "audio/wav",
-        "flac": "audio/flac"}
+        "flac": "audio/flac", "weba": "audio/webm"}
 
 FORBIDDEN_ROOTS = [Path(p) for p in ("/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root",
                                      "/run", "/sbin", "/sys", "/usr", "/var", "/snap")]
@@ -107,6 +107,30 @@ def probe_video(path: Path) -> dict:
         "bitrate": int(fmt.get("bit_rate") or 0) or None,
         "has_audio": any(s.get("codec_type") == "audio" for s in info.get("streams", [])),
     }
+
+
+def identify_audio(path: Path) -> str | None:
+    """Real format of an audio-only file whose magic bytes didn't settle it (an ".mp3" that is really
+    M4A/WebM from a downloader, MPEG-2.5, a leading junk/padding block, …). None if it isn't audio."""
+    ffprobe = which("ffprobe")
+    if not ffprobe:
+        return None
+    out = subprocess.run([ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+                         capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        return None
+    info = json.loads(out.stdout or "{}")
+    streams = info.get("streams", [])
+    if not any(x.get("codec_type") == "audio" for x in streams):
+        return None
+    if any(x.get("codec_type") == "video" and not (x.get("disposition") or {}).get("attached_pic") for x in streams):
+        return None  # real video: not an audio file
+    names = (info.get("format", {}).get("format_name") or "").split(",")
+    for n, fmt in (("mp3", "mp3"), ("mp4", "m4a"), ("m4a", "m4a"), ("mov", "m4a"), ("webm", "weba"),
+                   ("matroska", "weba"), ("ogg", "ogg"), ("flac", "flac"), ("wav", "wav"), ("aac", "aac")):
+        if n in names:
+            return fmt
+    return None
 
 
 def probe_audio(path: Path) -> dict:
@@ -293,12 +317,16 @@ class MediaService:
             head = f.read(64)
         kind_fmt = sniff(head)
         ext = os.path.splitext(original_name)[1].lower()
+        if ext in AUDIO_EXT and (not kind_fmt or kind_fmt != ("audio", AUDIO_EXT[ext])):
+            real = identify_audio(src)  # audio named by its downloader, not by its content
+            if real:
+                kind_fmt = ("audio", real)
         if not kind_fmt:
             raise HTTPError(400, "File content is not a recognised image, video or audio file")
         kind, fmt = kind_fmt
         expected = IMAGE_EXT.get(ext) or VIDEO_EXT.get(ext) or AUDIO_EXT.get(ext)
         ext_kind = "image" if ext in IMAGE_EXT else "video" if ext in VIDEO_EXT else "audio" if ext in AUDIO_EXT else None
-        if ext_kind != kind or (kind in ("image", "audio") and expected != fmt):
+        if ext_kind != kind or (kind == "image" and expected != fmt):
             raise HTTPError(400, f"File extension {ext} does not match its content ({fmt})")
         try:
             meta = (probe_image(src) if kind == "image" else probe_audio(src) if kind == "audio" else probe_video(src))

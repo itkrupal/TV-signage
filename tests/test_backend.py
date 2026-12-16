@@ -160,6 +160,26 @@ class BackendTest(unittest.TestCase):
         q = f"/api/media/upload?filename={name}" + (f"&category={category}" if category else "")
         return self.c.req("PUT", q, raw=data, headers={"Content-Type": "application/octet-stream"})
 
+    @unittest.skipUnless(__import__("shutil").which("ffmpeg"), "ffmpeg not installed")
+    def test_mislabelled_mp3_uploads(self):
+        """".mp3" files that are really M4A/WebM (downloaders) or MPEG-2.5 are accepted; a video is not."""
+        import subprocess
+        def make(args, fmt=None):
+            with tempfile.TemporaryDirectory() as d:
+                out = os.path.join(d, "x.mp3")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", *args, *(["-f", fmt] if fmt else []), out], check=True)
+                return open(out, "rb").read()
+        sine = ["-f", "lavfi", "-i", "sine=f=440:d=2"]
+        for name, data, fmt in (("m4a-named.mp3", make([*sine, "-c:a", "aac"], "mp4"), "M4A"),
+                                ("webm-named.mp3", make([*sine, "-c:a", "libopus"], "webm"), "WEBA"),
+                                ("mpeg25.mp3", make([*sine, "-ar", "8000", "-c:a", "libmp3lame", "-id3v2_version", "0"]), "MP3")):
+            st, body, _ = self.upload(name, data)
+            self.assertEqual(st, 200, (name, body))
+            self.assertEqual((body["kind"], body["format"]), ("audio", fmt), name)
+        vid = make(["-f", "lavfi", "-i", "testsrc=d=1", "-c:v", "libx264"], "mp4")
+        st, _, _ = self.upload("video-named.mp3", vid)
+        self.assertEqual(st, 400)
+
     def test_upload_validation(self):
         st, body, _ = self.upload("ok.png", png_bytes())
         self.assertEqual(st, 200, body)
