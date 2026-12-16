@@ -656,8 +656,9 @@ def capture_show(app, req):
     dev = find(str(d.get("node") or ""))
     app.capture.stop()  # the TV needs the card for itself
     item = {"type": "capture", "title": f"Capture test · {dev['name']}"[:120], "duration": None, "enabled": True,
-            "options": {"device": "" if dev["node"] == "fake" else dev["name"], "audio": d.get("audio", True) is not False,
-                        "skip_black": False, "fit": d.get("fit") or "contain", "frame": "full"}}
+            "options": {"device": "" if dev["node"] == "fake" else dev["name"].split(":")[0].strip(), "audio": d.get("audio", True) is not False,
+                        "skip_black": False, "fit": d.get("fit") or "contain", "frame": "full",
+                        "rotate": d.get("rotate") or 0, "crop": "auto" if d.get("crop") == "auto" else "none"}}
     pid = app.db.get_setting("capture_test_playlist_id")
     if pid and app.db.one("SELECT 1 FROM playlists WHERE id=?", (pid,)):
         app.content.update_playlist(pid, {"items": [item]})
@@ -1006,6 +1007,14 @@ def player_error(app, req, id):
     level = {"error": "ERROR", "info": "INFO"}.get(d.get("level"), "WARNING")
     app.events.write(level, f"player:{id}", str(d.get("message", "Player error"))[:500],
                      {k: d.get(k) for k in ("item_id", "media_id", "detail") if k in d})
+    return {"ok": True}
+
+
+@R("POST", "/api/player/{id:int}/capture-release", auth="player")
+def player_capture_release(app, req, id):
+    """The TV needs the capture card: stop the admin's live preview, which holds it."""
+    app.capture.stop()
+    app.events.info("capture", f"Screen {id} took over the capture card (admin preview stopped)")
     return {"ok": True}
 
 

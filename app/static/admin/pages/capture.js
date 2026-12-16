@@ -1,6 +1,7 @@
 // Capture input: check a USB capture card (HDMI in) before using it in a playlist. Live picture and sound in the
 // browser, signal check, and a short test on the TV.
-import { html, useState, useEffect, useApi, GET, POST, DEL, Icon, Button, Card, Badge, PageHead, Spinner, Select,
+import { needsCanvas, mountCaptureView } from "/static/shared/capturefx.js";
+import { html, useState, useEffect, useRef, useApi, GET, POST, DEL, Icon, Button, Card, Badge, PageHead, Spinner, Select,
   Field, Toggle, Empty, toast } from "../lib.js";
 
 export function Capture() {
@@ -16,6 +17,8 @@ export function Capture() {
   const [sid, setSid] = useState(1);
   const [minutes, setMinutes] = useState("5");
   const [tvSound, setTvSound] = useState(true);
+  const [rotate, setRotate] = useState(0);
+  const [crop, setCrop] = useState("none");
   const items = devs.data?.items || [];
   const dev = items.find((d) => d.node === node) || items[0];
   useEffect(() => { if (dev && dev.node !== node) setNode(dev.node); }, [devs.data]);
@@ -39,8 +42,8 @@ export function Capture() {
   };
   const show = async () => {
     setLive(false); setListen(false);
-    await POST("/api/capture/show", { node: dev.node, screen_id: sid, minutes: Number(minutes), audio: tvSound });
-    toast(`On the TV for ${minutes} min. Stop it here or in Live Preview.`);
+    await POST("/api/capture/show", { node: dev.node, screen_id: sid, minutes: Number(minutes), audio: tvSound, rotate, crop });
+    toast(`On the TV for ${Number(minutes) >= 60 ? `${minutes / 60} h` : `${minutes} min`}. Stop it here or in Live Preview.`);
     setTimeout(() => devs.reload(), 4000);
   };
   const stopTv = async () => { await DEL(`/api/screens/${sid}/override`); toast("Back to the normal playlist"); setTimeout(() => { devs.reload(); setImgErr(false); setSeq((x) => x + 1); setLive(true); }, 4000); };
@@ -57,8 +60,13 @@ export function Capture() {
               : !live ? html`<div class="capture-msg"><${Icon} name="hdmi" size=${28}/><b>${probing ? "Checking the signal…" : "Preview stopped"}</b></div>`
               : imgErr ? html`<div class="capture-msg"><${Icon} name="alert" size=${28}/><b>No picture from the card</b><span>The card may be in use or unplugged.</span>
                   <${Button} small onClick=${() => { setImgErr(false); setSeq((x) => x + 1); }}>Try again</${Button}></div>`
-              : html`<img key=${seq} src=${src} alt="Live capture" onError=${() => setImgErr(true)}/>`}
+              : html`<${Picture} key=${seq} src=${src} rotate=${rotate} crop=${crop} onError=${() => setImgErr(true)}/>`}
           </div>
+          <div class="row" style="margin-top:12px;gap:14px;flex-wrap:wrap;align-items:center">
+            <div class="seg">${[0, 90, 180, 270].map((r) => html`<button class=${rotate === r ? "on" : ""} onClick=${() => setRotate(r)}>${r ? `↻ ${r}°` : "No rotation"}</button>`)}</div>
+            <${Toggle} checked=${crop === "auto"} label="Trim black bars" onChange=${(v) => setCrop(v ? "auto" : "none")}/>
+          </div>
+          <div class="small muted" style="margin-top:6px">Rotation and trimming apply to this preview and to “Show on TV”. Set the same in the playlist's Capture input item.</div>
           <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap">
             ${dev.audio ? html`<${Button} icon="volume" kind=${listen ? "primary" : "secondary"} onClick=${() => setListen(!listen)}>${listen ? "Stop listening" : "Listen to the sound"}</${Button}>`
               : html`<span class="small muted"><${Icon} name="volume" size=${14}/> This card has no sound input</span>`}
@@ -83,7 +91,7 @@ export function Capture() {
         <${Card} title="Test on the TV" subtitle="Shows the card full screen for a few minutes, then the TV goes back to its playlist">
           <div class="form">
             ${screens.data.items.length > 1 ? html`<${Field} label="Screen"><${Select} value=${sid} onChange=${(v) => setSid(Number(v))} options=${screens.data.items.map((x) => [x.screen.id, x.screen.name])}/></${Field}>` : null}
-            <${Field} label="For how long"><${Select} value=${minutes} onChange=${setMinutes} options=${[["1", "1 minute"], ["5", "5 minutes"], ["15", "15 minutes"], ["60", "1 hour"]]}/></${Field}>
+            <${Field} label="For how long"><${Select} value=${minutes} onChange=${setMinutes} options=${[["1", "1 minute"], ["5", "5 minutes"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"]]}/></${Field}>
             ${dev.audio ? html`<${Toggle} checked=${tvSound} label="With sound on the TV" onChange=${setTvSound}/>` : null}
             <div class="row" style="gap:8px">
               <${Button} kind="primary" icon="broadcast" onClick=${show}>Show on TV</${Button}>
@@ -95,4 +103,16 @@ export function Capture() {
           Copy-protected sources (most set-top boxes and streaming sticks playing paid apps) send a blank picture to capture cards.</div></div>
       </div>
     </div>`;
+}
+
+// The MJPEG stream, drawn through the same rotate / trim code as the TV when either is on.
+function Picture({ src, rotate, crop, onError }) {
+  const box = useRef(null), img = useRef(null);
+  const fx = needsCanvas({ rotate, crop });
+  useEffect(() => {
+    if (!fx || !box.current || !img.current) return;
+    const v = mountCaptureView(box.current, img.current, { rotate, crop, fit: "contain" });
+    return () => v.stop();
+  }, [fx, rotate, crop]);
+  return html`<div class="capture-pic" ref=${box}><img ref=${img} src=${src} alt="Live capture" onError=${onError} style=${fx ? "opacity:0" : ""}/></div>`;
 }

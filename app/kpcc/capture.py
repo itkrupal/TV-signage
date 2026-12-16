@@ -98,10 +98,34 @@ def _ffmpeg() -> str:
     return exe
 
 
-def _video_in(node: str) -> list[str]:
-    if node == FAKE:
-        return ["-re", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25"]
-    return ["-f", "v4l2", "-thread_queue_size", "64", "-i", node]
+_FORMATS: dict[str, set[str]] = {}
+
+
+def _formats(node: str) -> set[str]:
+    """Pixel formats a card offers ('mjpeg', 'yuyv422', …), read once per device."""
+    if node not in _FORMATS:
+        try:
+            r = subprocess.run([_ffmpeg(), "-hide_banner", "-f", "v4l2", "-list_formats", "all", "-i", node],
+                               capture_output=True, text=True, timeout=8)
+            found = set(re.findall(r"(?:Compressed|Raw)\s*:\s*(\w+)", r.stderr))
+        except Exception:
+            found = set()
+        if not found:
+            return found  # unplugged or busy: ask again next time
+        _FORMATS[node] = found
+    return _FORMATS[node]
+
+
+def _video_in(node: str, size: str = "1280x720") -> list[str]:
+    if node == FAKE:  # KPCC_FAKE_CAPTURE=phone imitates a phone sending its screen sideways with black bars
+        src = ("testsrc2=size=1080x1130:rate=25,transpose=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"
+               if os.environ.get("KPCC_FAKE_CAPTURE") == "phone" else "testsrc2=size=1280x720:rate=25")
+        return ["-re", "-f", "lavfi", "-i", src]
+    low = ["-fflags", "nobuffer", "-flags", "low_delay", "-probesize", "32", "-analyzeduration", "0"]
+    # USB 2 cards (MS2109 and friends) only manage a few uncompressed frames a second at full HD:
+    # ask for their MJPEG stream, which runs at 30 fps with little delay
+    fmt = ["-input_format", "mjpeg", "-video_size", size, "-framerate", "30"] if "mjpeg" in _formats(node) else []
+    return [*low, "-f", "v4l2", "-thread_queue_size", "8", *fmt, "-i", node]
 
 
 def _audio_in(dev: str) -> list[str]:
@@ -169,10 +193,10 @@ class CaptureService:
         if dev["busy"] and dev["busy_by"] == "TV player":
             raise HTTPError(409, "The TV is showing this capture card right now. See Live Preview, or stop it there first.")
 
-    def video_preview(self, node: str, width: int = 960, fps: int = 12):
+    def video_preview(self, node: str, width: int = 960, fps: int = 20):
         dev = find(node)
         self._check_free(dev)
-        p = self._start(node, [*_video_in(node), "-an", "-vf", f"scale={width}:-2,fps={fps}",
+        p = self._start(node, [*_video_in(node), "-an", "-vf", f"scale={width}:-2,fps={fps}", "-flush_packets", "1",
                                "-q:v", "6", "-f", "mpjpeg", "-boundary_tag", "kpccframe", "pipe:1"])
         return lambda write: self._pump(node, p, write, 30 * 60)
 
@@ -191,7 +215,7 @@ class CaptureService:
         self._check_free(dev)
         self.stop(node)  # the card is free for the probe only when no preview holds it
         info: dict = {"node": node, "name": dev["name"], "audio": dev["audio"]}
-        r = subprocess.run([_ffmpeg(), "-hide_banner", "-nostdin", *_video_in(node), "-frames:v", "1", "-an",
+        r = subprocess.run([_ffmpeg(), "-hide_banner", "-nostdin", *_video_in(node, "1920x1080"), "-frames:v", "1", "-an",
                             "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "pipe:1"],
                            capture_output=True, timeout=15)
         err = r.stderr.decode("utf-8", "replace")

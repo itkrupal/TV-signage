@@ -161,7 +161,7 @@ function Editor({ id, boards, playlists, onListChange }) {
       : type === "split" ? { ...blank("split", { clock_board_id: b.id, title: "Clock + Banner", duration: 20, options: { clock_side: "right", ratio: 0.36, max_cities: 4 } }), board_name: b.name }
       : type === "promo" ? blank("promo", { title: "Information screen", duration: 30, options: { badge: "RECEPTION", title: "Welcome", subtitle: "", body: "", footer: "", media_side: "left", show_clock: true } })
       : type === "qr" ? blank("qr", { title: "Scan me", duration: 20, options: { ...DESIGN_DEFAULT.qr, kind: "contact", title: "Scan me", subtitle: "", accent: "" } })
-      : type === "capture" ? blank("capture", { title: "HDMI input", duration: null, options: { device: "", audio: true, volume: null, fit: "contain", resolution: "auto", skip_black: true } })
+      : type === "capture" ? blank("capture", { title: "HDMI input", duration: null, options: { device: "", audio: true, volume: null, fit: "contain", resolution: "auto", skip_black: true, rotate: 0, crop: "none" } })
       : blank("youtube", { title: "", duration: null, options: { url: "", muted: null, start: 0, captions: false, volume: null } });
     n._k = key(); n._new = true;
     setEditing(n);
@@ -499,7 +499,7 @@ function CaptureFields({ o, setO }) {
   const devs = useApi("/api/capture/devices");
   const items = devs.data?.items || [];
   const opts = [["", items.length ? `First capture device (now: ${items[0].name})` : "First capture device"],
-    ...items.map((d) => [d.name, d.name]), ...(o.device && !items.some((d) => d.name === o.device) ? [[o.device, `${o.device} (not connected)`]] : [])];
+    ...items.map((d) => [d.name.split(":")[0].trim(), d.name.split(":")[0].trim()]), ...(o.device && !items.some((d) => d.name.split(":")[0].trim() === o.device) ? [[o.device, `${o.device} (not connected)`]] : [])];
   return html`
     <div class="full"><${Field} label="Capture device" hint=${items.length ? `${items.length} video device(s) connected to the signage PC` : "No capture card is connected right now. The item is skipped until one is plugged in."}>
       <div class="row"><div style="flex:1"><${Select} value=${o.device || ""} options=${opts} onChange=${(v) => setO({ device: v })}/></div>
@@ -507,6 +507,9 @@ function CaptureFields({ o, setO }) {
     <${Field} label="Picture fit"><${Select} value=${o.fit || "contain"} options=${FITS.slice(1)} onChange=${(v) => setO({ fit: v })}/></${Field}>
     <${Field} label="Resolution" hint="Auto asks the card for 1080p"><${Select} value=${o.resolution || "auto"} onChange=${(v) => setO({ resolution: v })}
       options=${[["auto", "Auto (1080p)"], ["720", "720p (lighter)"], ["1080", "1080p"], ["2160", "4K (if the card supports it)"]]}/></${Field}>
+    <${Field} label="Rotate picture" hint="For sources that send their screen sideways, e.g. phones"><div class="seg wide">
+      ${[0, 90, 180, 270].map((r) => html`<button class=${(o.rotate || 0) === r ? "on" : ""} onClick=${() => setO({ rotate: r })}>${r ? `${r}°` : "None"}</button>`)}</div></${Field}>
+    <div style="align-self:end;padding-bottom:8px"><${Toggle} checked=${o.crop === "auto"} label="Trim black bars" onChange=${(v) => setO({ crop: v ? "auto" : "none" })}/></div>
     <div class="full"><${Toggle} checked=${o.audio !== false} label="Play the card's sound (pauses background music)" onChange=${(v) => setO({ audio: v })}/></div>
     ${o.audio !== false ? html`<${VolumeField} label="Volume" value=${o.volume ?? null} onChange=${(v) => setO({ volume: v })} inherit="Full volume" hint="Only for this item"/>` : null}
     <div class="full"><${Toggle} checked=${o.skip_black !== false} label="Only show when there is a picture" onChange=${(v) => setO({ skip_black: v })}/>

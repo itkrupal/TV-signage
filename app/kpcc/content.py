@@ -76,7 +76,8 @@ ITEM_OPTION_DEFAULTS = {
     # YouTube video / live / playlist, or a direct stream URL (MP4, WebM, HLS)
     "youtube": {"url": "", "muted": None, "start": 0, "captions": False, "fit": None, "volume": None},
     # live picture from a USB capture card (HDMI in); device "" = the first one the TV's PC finds
-    "capture": {"device": "", "audio": True, "volume": None, "fit": "contain", "resolution": "auto", "skip_black": True},
+    "capture": {"device": "", "audio": True, "volume": None, "fit": "contain", "resolution": "auto", "skip_black": True,
+                "rotate": 0, "crop": "none"},
 }
 # QR payload fields, shared by the "Scan me" slide and the screen-design overlay
 QR_FIELDS = {"kind": "link", "url": "", "text": "", "name": "", "org": "", "phone": "", "email": "", "website": "",
@@ -524,6 +525,13 @@ class Content:
             if str(opts.get("resolution")) not in CAPTURE_RESOLUTIONS:
                 raise HTTPError(400, "Unknown capture resolution")
             opts["resolution"] = str(opts["resolution"])
+            try:
+                opts["rotate"] = int(opts.get("rotate") or 0)
+            except (TypeError, ValueError):
+                opts["rotate"] = -1
+            if opts["rotate"] not in (0, 90, 180, 270):
+                raise HTTPError(400, "Rotation must be 0, 90, 180 or 270 degrees")
+            opts["crop"] = "auto" if opts.get("crop") == "auto" else "none"
             media_id, board = None, None
         if t in ("video", "youtube", "capture") and "volume" in opts:  # 0..1, or None = the playlist's / screen's default
             opts["volume"] = None if opts["volume"] in (None, "") else _num(opts["volume"], "Volume", 0, 1, False)

@@ -586,3 +586,6 @@ pre.raw { background: #0e1117; color: #d1d5e0; padding: 14px; border-radius: 10p
 .capture-view img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .capture-msg { display: grid; justify-items: center; gap: 8px; color: #c9d1e0; text-align: center; padding: 24px; max-width: 420px; }
 .capture-msg span { font-size: 13px; color: #8e98ab; }
+.capture-pic { position: absolute; inset: 0; }
+.capture-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.capture-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

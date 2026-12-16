@@ -1,4 +1,5 @@
 // KPCC Signage — item renderers shared by the player and the admin previews.
+import { needsCanvas, mountCaptureView } from "./capturefx.js";
 // Every renderer returns { el, ready: Promise, start(), dispose(), onEnded, onError, stats() }.
 
 import { renderClockBoard, renderMiniClock } from "./clock.js";
@@ -384,15 +385,23 @@ export async function captureDevices() {
   return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
 }
 
-/** The device an item asks for: its name contains the saved name; an empty name means the first capture device. */
+/** Linux and Chromium name the same card differently ("USB3. 0 capture: USB3. 0 captur" vs "USB3. 0 capture (534d:2109)"):
+ *  compare the part before ":" or "(" only. */
+export function captureKey(name) {
+  return String(name || "").split(/[:(]/)[0].replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** The device an item asks for (matched by name); an empty name means the first capture device. */
 export function pickCapture(devices, want) {
-  const w = String(want || "").trim().toLowerCase();
-  return w ? devices.find((d) => d.label.toLowerCase().includes(w)) || null : devices[0] || null;
+  const w = captureKey(want);
+  if (!w) return devices[0] || null;
+  return devices.find((d) => { const k = captureKey(d.label); return k && (k === w || k.includes(w) || w.includes(k)); }) || null;
 }
 
 const CAPTURE_SIZE = { auto: [1920, 1080], "1080": [1920, 1080], "720": [1280, 720], "2160": [3840, 2160] };
 
 export function renderCapture(item, ctx) {
+  const fx = needsCanvas(item.options); // rotate a sideways source / trim black bars
   const o = item.options || {};
   const root = el("div", "kp-item kp-black kp-capture");
   if (ctx.preview) { // the admin's browser has no access to the TV's capture card
@@ -403,7 +412,9 @@ export function renderCapture(item, ctx) {
   const v = document.createElement("video");
   v.className = "kp-media-fill"; v.autoplay = true; v.playsInline = true;
   v.style.objectFit = o.fit === "cover" ? "cover" : o.fit === "stretch" ? "fill" : "contain";
+  if (fx) v.style.opacity = "0"; // still decoding; the canvas shows the corrected picture
   root.appendChild(v);
+  let view = null;
   const api = { el: root, onEnded: null, onError: null };
   let stream = null, watch = null, disposed = false;
   const stop = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; };
@@ -413,16 +424,29 @@ export function renderCapture(item, ctx) {
     const dev = pickCapture(devs, o.device);
     if (!dev) throw new Error(`Capture card not connected${o.device ? ` (${o.device})` : ""}: ${item.title}`);
     const [w, h] = CAPTURE_SIZE[o.resolution] || CAPTURE_SIZE.auto;
-    const video = { deviceId: { exact: dev.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 60 } };
+    const video = { deviceId: { exact: dev.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } };
     let audio = false;
     if (o.audio !== false) { // the card's own sound input belongs to the same physical device (same groupId)
-      const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.groupId && d.groupId === dev.groupId);
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      // same physical device: same groupId, or (PipeWire names it "<card> Analog Stereo") a label starting with the card's name
+      const mics = all.filter((d) => d.groupId && d.groupId === dev.groupId);
+      if (!mics.length && captureKey(dev.label)) mics.push(...all.filter((d) => d.deviceId !== "default" && captureKey(d.label).startsWith(captureKey(dev.label))));
       if (mics[0]) audio = { deviceId: { exact: mics[0].deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     }
-    try { stream = await navigator.mediaDevices.getUserMedia({ video, audio }); }
+    const open = async () => {
+      try { return await navigator.mediaDevices.getUserMedia({ video, audio }); }
+      catch (e) {
+        if (!audio || e.name === "NotReadableError") throw e;
+        return await navigator.mediaDevices.getUserMedia({ video, audio: false }); // picture without sound beats nothing
+      }
+    };
+    try { stream = await open(); }
     catch (e) {
-      if (!audio) throw new Error(`Cannot open the capture card (${e.name}): ${item.title}`);
-      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); // picture without sound beats nothing
+      if (e.name !== "NotReadableError" || !ctx.freeCapture) throw new Error(`Cannot open the capture card (${e.name}): ${item.title}`);
+      await ctx.freeCapture(); // busy: most likely the admin's live preview, which the server now stops
+      await new Promise((r) => setTimeout(r, 1500));
+      try { stream = await open(); }
+      catch (e2) { throw new Error(`The capture card is in use by another program: ${item.title}`); }
     }
     if (disposed) { stop(); throw new Error("disposed"); }
     v.srcObject = stream;
@@ -430,6 +454,7 @@ export function renderCapture(item, ctx) {
     v.volume = Math.max(0, Math.min(1, o.volume ?? 1));
     await withTimeout(new Promise((res) => v.readyState >= 2 ? res() : v.addEventListener("loadeddata", res, { once: true })), 8000, "capture card picture");
     try { await v.play(); } catch {}
+    if (fx) view = mountCaptureView(root, v, o);
     if (o.skip_black !== false && await isBlack(v)) { stop(); throw new Error(`No picture on the capture input (nothing connected or switched off): ${item.title}`); }
   })();
   api.start = () => {
@@ -443,7 +468,7 @@ export function renderCapture(item, ctx) {
       }, 3000);
     }
   };
-  api.dispose = () => { disposed = true; clearInterval(watch); stop(); v.srcObject = null; root.remove(); };
+  api.dispose = () => { disposed = true; clearInterval(watch); view?.stop(); stop(); v.srcObject = null; root.remove(); };
   api.hasSound = () => !!stream?.getAudioTracks().length;
   return api;
 }

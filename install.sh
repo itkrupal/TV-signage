@@ -74,6 +74,11 @@ if [[ $OFFLINE -eq 0 ]]; then
   esac
   # Snap refreshes restart Chromium: keep them in a quiet window.
   snap set system refresh.timer=sun,03:00-05:00 2>/dev/null || true
+  # Capture-card playlist items: the Chromium snap may only open cameras and audio inputs with these plugs.
+  if snap list chromium >/dev/null 2>&1; then
+    snap connect chromium:camera 2>/dev/null || c_warn "Could not allow Chromium to use capture cards (snap connect chromium:camera)"
+    snap connect chromium:audio-record 2>/dev/null || true
+  fi
 else
   c_warn "--offline: skipping package installation. Required: ${PKGS[*]} and chromium"
 fi

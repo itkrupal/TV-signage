@@ -21,7 +21,9 @@ const frame = mountFrame(stage); // persistent design zones; items play in frame
 const zone = frame.main;
 const music = mountMusic(stage);
 
-const ctx = { token: TOKEN, preview: PREVIEW, boards: {}, report, online: isOnline };
+const ctx = { token: TOKEN, preview: PREVIEW, boards: {}, report, online: isOnline,
+  // the admin's Capture page may be previewing the card: the TV comes first
+  freeCapture: () => postJSON(`/api/player/${SCREEN}/capture-release`, {}) };
 const state = {
   manifest: null, pending: null, items: [], index: -1, current: null, layerSeq: 0,
   failures: 0, startedAt: Date.now(), itemStartedAt: 0, timer: null, advancing: false,
