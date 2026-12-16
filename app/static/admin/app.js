@@ -9,6 +9,7 @@ import { Playlists } from "./pages/playlists.js";
 import { WorldClocks } from "./pages/clocks.js";
 import { Scheduling } from "./pages/schedule.js";
 import { Music } from "./pages/music.js";
+import { Capture } from "./pages/capture.js";
 import { Settings } from "./pages/settings.js";
 import { Logs } from "./pages/logs.js";
 import { Diagnostics } from "./pages/diagnostics.js";
@@ -21,6 +22,7 @@ const ROUTES = [
   ["playlists", "Playlists", "playlist", Playlists],
   ["clocks", "World Clocks", "clock", WorldClocks],
   ["music", "Music", "music", Music],
+  ["capture", "Capture input", "hdmi", Capture],
   ["schedule", "Schedule", "calendar", Scheduling],
   ["settings", "Settings", "settings", Settings],
   ["logs", "System Logs", "logs", Logs],

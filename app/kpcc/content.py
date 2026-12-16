@@ -14,7 +14,8 @@ from pathlib import Path
 from .db import now
 from .web import HTTPError
 
-ITEM_TYPES = ("image", "video", "clock", "split", "promo", "youtube", "qr", "playlist")
+ITEM_TYPES = ("image", "video", "clock", "split", "promo", "youtube", "qr", "playlist", "capture")
+CAPTURE_RESOLUTIONS = ("auto", "720", "1080", "2160")
 TRANSITIONS = ("fade", "crossfade", "slide-left", "slide-up", "zoom", "blur", "none")
 THEMES = ("corporate-dark", "premium-light", "minimal-black", "modern-gradient", "elegant-clock")
 FITS = ("contain", "cover", "stretch")
@@ -74,6 +75,8 @@ ITEM_OPTION_DEFAULTS = {
               "accent": "", "show_clock": True, "fit": "cover"},
     # YouTube video / live / playlist, or a direct stream URL (MP4, WebM, HLS)
     "youtube": {"url": "", "muted": None, "start": 0, "captions": False, "fit": None, "volume": None},
+    # live picture from a USB capture card (HDMI in); device "" = the first one the TV's PC finds
+    "capture": {"device": "", "audio": True, "volume": None, "fit": "contain", "resolution": "auto", "skip_black": True},
 }
 # QR payload fields, shared by the "Scan me" slide and the screen-design overlay
 QR_FIELDS = {"kind": "link", "url": "", "text": "", "name": "", "org": "", "phone": "", "email": "", "website": "",
@@ -128,6 +131,11 @@ def clean_qr(o: dict, required: bool) -> dict:
 _YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
+def resolve_youtube_channel(page: str) -> str:
+    from .youtube import resolve_channel
+    return resolve_channel(page)
+
+
 def parse_stream_url(url: str) -> dict:
     """Classifies a YouTube link or direct stream URL. Raises HTTPError with a helpful message."""
     url = str(url or "").strip()
@@ -164,9 +172,13 @@ def parse_stream_url(url: str) -> dict:
             return {"source": "youtube", "kind": "playlist", "list_id": lst, "url": url}
         if len(parts) >= 3 and parts[0] == "channel" and parts[2] == "live" and re.fullmatch(r"UC[A-Za-z0-9_-]{22}", parts[1]):
             return {"source": "youtube", "kind": "channel-live", "channel_id": parts[1], "url": url}
-        if parts and parts[0].startswith("@"):
-            raise HTTPError(400, "Channel links (@name) cannot be embedded. Open the live stream or video on YouTube, "
-                                 "press Share and paste that link instead.")
+        if parts and (parts[0].startswith("@") or (parts[0] in ("c", "user") and len(parts) >= 2)):
+            # youtube.com/@name/live (or the channel page): becomes the channel's permanent live link, which
+            # always plays whatever the channel is broadcasting now, so a daily schedule needs no new link.
+            page = "/".join(parts[:1] if parts[0].startswith("@") else parts[:2])
+            cid = resolve_youtube_channel(page)
+            return {"source": "youtube", "kind": "channel-live", "channel_id": cid,
+                    "url": f"https://www.youtube.com/channel/{cid}/live", "channel": page}
         raise HTTPError(400, "Unsupported YouTube link. Use a video, Shorts, live (youtube.com/live/…) or playlist link.")
     path = u.path.lower()
     if path.endswith((".mp4", ".webm", ".m4v", ".mov", ".ogv")):
@@ -502,7 +514,18 @@ class Content:
             opts["ratio"] = _num(opts["ratio"], "Split ratio", 0.2, 0.6, False)
         if "accent" in opts and opts["accent"] and not re.fullmatch(r"#[0-9a-fA-F]{6}", opts["accent"]):
             raise HTTPError(400, "Accent must be a #RRGGBB colour")
-        if t in ("video", "youtube") and "volume" in opts:  # 0..1, or None = the playlist's / screen's default
+        if t == "capture":
+            opts = {**ITEM_OPTION_DEFAULTS["capture"], **opts}
+            opts["device"] = str(opts.get("device") or "").strip()[:100]
+            opts["audio"] = opts.get("audio") is not False
+            opts["skip_black"] = opts.get("skip_black") is not False
+            if opts.get("fit") not in FITS:
+                opts["fit"] = "contain"
+            if str(opts.get("resolution")) not in CAPTURE_RESOLUTIONS:
+                raise HTTPError(400, "Unknown capture resolution")
+            opts["resolution"] = str(opts["resolution"])
+            media_id, board = None, None
+        if t in ("video", "youtube", "capture") and "volume" in opts:  # 0..1, or None = the playlist's / screen's default
             opts["volume"] = None if opts["volume"] in (None, "") else _num(opts["volume"], "Volume", 0, 1, False)
         if opts.get("frame") not in (None, "design", "full"):
             opts["frame"] = "design"

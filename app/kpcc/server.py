@@ -71,6 +71,8 @@ class App:
         from .audio import AudioService
         self.net = NetService(self)
         self.audio = AudioService(self)
+        from .capture import CaptureService
+        self.capture = CaptureService(self)
         self.backups = Backups(self)
         self.stop_event = threading.Event()
         self.started = time.time()
@@ -611,6 +613,69 @@ def pl_design_preview(app, req):
         boards[bid] = {"id": b["id"], "name": b["name"], "cities": b["cities"], "settings": b["settings"]}
         return bid
     return {"design": app.manifest.resolve_design(d, use_board), "boards": {str(k): v for k, v in boards.items()}}
+
+
+@R("GET", "/api/capture/devices")
+def capture_devices(app, req):
+    """Video capture devices (USB capture cards, webcams) connected to the signage PC, with their sound inputs."""
+    from .capture import devices
+    return {"items": devices()}
+
+
+@R("GET", "/api/capture/preview")
+def capture_preview(app, req):
+    """Live MJPEG picture of a capture card for the admin (<img src>)."""
+    from .web import PipeResponse
+    return PipeResponse("multipart/x-mixed-replace;boundary=kpccframe", app.capture.video_preview(req.query.get("node", "")))
+
+
+@R("GET", "/api/capture/audio")
+def capture_audio(app, req):
+    """Live sound of a capture card as an MP3 stream (<audio src>)."""
+    from .web import PipeResponse
+    return PipeResponse("audio/mpeg", app.capture.audio_preview(req.query.get("node", "")))
+
+
+@R("POST", "/api/capture/stop")
+def capture_stop(app, req):
+    app.capture.stop()
+    return {"ok": True}
+
+
+@R("GET", "/api/capture/probe")
+def capture_probe(app, req):
+    return app.capture.probe(req.query.get("node", ""))
+
+
+@R("POST", "/api/capture/show")
+def capture_show(app, req):
+    """'Show on TV now': puts the capture card on a screen for a few minutes (an override, like Switch channel)."""
+    from .capture import find
+    d = req.json()
+    sid = _int(d.get("screen_id")) or 1
+    dev = find(str(d.get("node") or ""))
+    app.capture.stop()  # the TV needs the card for itself
+    item = {"type": "capture", "title": f"Capture test · {dev['name']}"[:120], "duration": None, "enabled": True,
+            "options": {"device": "" if dev["node"] == "fake" else dev["name"], "audio": d.get("audio", True) is not False,
+                        "skip_black": False, "fit": d.get("fit") or "contain", "frame": "full"}}
+    pid = app.db.get_setting("capture_test_playlist_id")
+    if pid and app.db.one("SELECT 1 FROM playlists WHERE id=?", (pid,)):
+        app.content.update_playlist(pid, {"items": [item]})
+    else:
+        pid = app.content.create_playlist({"name": "Capture test", "description": "Used by Capture → Show on TV. Safe to delete.",
+                                           "items": [item]})["id"]
+        app.db.set_setting("capture_test_playlist_id", pid)
+    ov = app.content.set_override(sid, pid, d.get("minutes") or 5)
+    app.events.info("capture", f"Capture card '{dev['name']}' shown on screen {sid} for a test")
+    app.player.command(sid, "apply_now")
+    return ov
+
+
+@R("GET", "/api/youtube/lives")
+def youtube_lives(app, req):
+    """Live (and upcoming) streams of a YouTube channel, to pick one for a playlist item."""
+    from .youtube import live_streams
+    return live_streams(req.query.get("channel", ""))
 
 
 @R("POST", "/api/stream/check")

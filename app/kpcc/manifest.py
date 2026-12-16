@@ -121,8 +121,8 @@ class ManifestService:
                     dur = it["duration"]  # None => play to the end
                 elif t == "clock":
                     dur = it["duration"] or s["clock_duration"]
-                elif t == "youtube":
-                    dur = it["duration"]  # None => until the video ends (live: keeps playing)
+                elif t in ("youtube", "capture"):
+                    dur = it["duration"]  # None => until the video ends (live / capture input: stays on air)
                 else:
                     dur = it["duration"] or s["layout_duration"]
                 stream = None
@@ -134,6 +134,8 @@ class ManifestService:
                         continue
                     o = {**o, "muted": s["video"]["muted"] if o.get("muted") is None else o["muted"],
                          "volume": vol(o), "fit": o.get("fit") or "contain"}
+                if t == "capture":
+                    o = {**o, "volume": o["volume"] if o.get("volume") is not None else 1.0}
                 if t == "video":
                     o = {**o, "muted": s["video"]["muted"] if o.get("muted") is None else o["muted"],
                          "volume": vol(o),

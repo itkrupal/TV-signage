@@ -16,6 +16,7 @@ const ADD = [
   ["promo", "promo", "Info screen", "Title, bullet points, media"],
   ["qr", "qr", "Scan me (QR)", "Link, contact or Wi-Fi code"],
   ["playlist", "playlist", "Another playlist", "Queue a whole playlist here"],
+  ["capture", "hdmi", "Capture input", "Live HDMI picture via a USB capture card"],
 ];
 
 const LAYOUTS = [
@@ -64,7 +65,7 @@ function itemSeconds(it, settings) {
   if (it.duration) return it.duration;
   if (it.type === "video") return it.media_duration || 30;
   if (it.type === "image") return settings.image_duration || 12;
-  if (it.type === "youtube") return null;
+  if (it.type === "youtube" || it.type === "capture") return null;
   return it.type === "clock" ? 30 : 20;
 }
 
@@ -160,6 +161,7 @@ function Editor({ id, boards, playlists, onListChange }) {
       : type === "split" ? { ...blank("split", { clock_board_id: b.id, title: "Clock + Banner", duration: 20, options: { clock_side: "right", ratio: 0.36, max_cities: 4 } }), board_name: b.name }
       : type === "promo" ? blank("promo", { title: "Information screen", duration: 30, options: { badge: "RECEPTION", title: "Welcome", subtitle: "", body: "", footer: "", media_side: "left", show_clock: true } })
       : type === "qr" ? blank("qr", { title: "Scan me", duration: 20, options: { ...DESIGN_DEFAULT.qr, kind: "contact", title: "Scan me", subtitle: "", accent: "" } })
+      : type === "capture" ? blank("capture", { title: "HDMI input", duration: null, options: { device: "", audio: true, volume: null, fit: "contain", resolution: "auto", skip_black: true } })
       : blank("youtube", { title: "", duration: null, options: { url: "", muted: null, start: 0, captions: false, volume: null } });
     n._k = key(); n._new = true;
     setEditing(n);
@@ -218,7 +220,7 @@ function Editor({ id, boards, playlists, onListChange }) {
         <div class="title" onClick=${() => setEditing(it)}><b>${itemTitle(it)}</b>
           <span><${Icon} name=${TYPE_META[it.type].icon} size=${12}/>${it.type === "playlist"
             ? `${PL_INDEX[it.options?.playlist_id]?.enabled_items ?? 0} items · ≈ ${dur(itemSeconds(it, st))} · plays with its own design`
-            : `${TYPE_META[it.type].label} · ${itemSeconds(it, st) ? `${Math.round(itemSeconds(it, st))} s${it.type === "image" && !it.duration ? " (default)" : ""}` : it.type === "youtube" ? "until it ends" : "auto"}${it.options?.volume != null && !it.options?.muted ? ` · vol ${Math.round(it.options.volume * 100)}%` : ""}`}
+            : `${TYPE_META[it.type].label} · ${itemSeconds(it, st) ? `${Math.round(itemSeconds(it, st))} s${it.type === "image" && !it.duration ? " (default)" : ""}` : it.type === "youtube" ? "until it ends" : it.type === "capture" ? "stays on air" : "auto"}${it.options?.volume != null && !it.options?.muted ? ` · vol ${Math.round(it.options.volume * 100)}%` : ""}`}
             ${it.options?.frame === "full" && st.design.layout !== "full" ? html` · <${Badge}>Full screen</${Badge}>` : null}
             ${it.media_status === "missing" ? html`<${Badge} kind="danger">File missing</${Badge}>` : null}</span></div>
         <div class="acts">
@@ -456,6 +458,62 @@ function QrFields({ q, set, noPreview }) {
   </div>`;
 }
 
+// Search a YouTube channel (@handle) and pick one of its live streams, or "always its main live stream".
+function LiveFinder({ initial, current, onPick }) {
+  const [q, setQ] = useState(initial || "");
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const search = async (text) => {
+    const v = (text ?? q).trim(); if (!v) return;
+    setBusy(true); setErr(null);
+    try { setRes(await GET(`/api/youtube/lives?channel=${encodeURIComponent(v)}`, { quiet: true })); }
+    catch (e) { setRes(null); setErr(e.message); }
+    setBusy(false);
+  };
+  useEffect(() => { if (initial) search(initial); }, [initial]);
+  const row = (key, thumb, title, sub, url, badge, disabled) => html`<div class=${`live-pick ${current === url ? "on" : ""}`} key=${key}>
+    <div class="th" style=${thumb ? `background-image:url(${thumb})` : ""}>${thumb ? null : html`<${Icon} name="youtube"/>`}</div>
+    <div style="flex:1;min-width:0"><b title=${title}>${title}</b><span>${sub}</span></div>${badge}
+    <${Button} small kind=${current === url ? "primary" : "secondary"} disabled=${disabled} onClick=${() => onPick(url, title)}>${current === url ? "Selected" : "Use"}</${Button}></div>`;
+  return html`<div class="live-finder">
+    <${Field} label="Find live streams on a channel" error=${err}
+      hint="Type a channel handle such as @cnbcbajar. Channels with several live streams list them all.">
+      <div class="input-group"><span class="addon pre">@</span><input class="input" value=${q} placeholder="cnbcbajar"
+        onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }}/>
+        <${Button} icon="search" busy=${busy} onClick=${() => search()}>Search</${Button}></div></${Field}>
+    ${res ? html`<div class="stack" style="gap:8px">
+      ${row("auto", null, `Always ${res.name}'s current live stream`, "Recommended for daily schedules: keeps working when the channel starts a new broadcast", res.auto_url,
+        html`<${Badge} kind="info">Auto</${Badge}>`)}
+      ${res.streams.map((s) => row(s.video_id, s.thumbnail, s.title, [s.upcoming ? "Upcoming" : "Live now", s.info].filter(Boolean).join(" · "), s.url,
+        s.embeddable === false ? html`<${Badge} kind="danger">Can't play on TV</${Badge}>` : s.live ? html`<${Badge} kind="ok">Live</${Badge}>` : html`<${Badge}>Upcoming</${Badge}>`,
+        s.embeddable === false))}
+      ${res.streams.length ? html`<div class="small muted">A specific stream stops when that broadcast ends. Daily shows usually get a new stream each day, so use the Auto option, or a 24×7 stream, for schedules.</div>`
+        : html`<div class="small muted">${res.name} has no live streams right now. The Auto option still works: it plays the channel's next live stream when it starts.</div>`}
+    </div>` : null}
+  </div>`;
+}
+
+// Live HDMI picture from a USB capture card on the signage PC.
+function CaptureFields({ o, setO }) {
+  const devs = useApi("/api/capture/devices");
+  const items = devs.data?.items || [];
+  const opts = [["", items.length ? `First capture device (now: ${items[0].name})` : "First capture device"],
+    ...items.map((d) => [d.name, d.name]), ...(o.device && !items.some((d) => d.name === o.device) ? [[o.device, `${o.device} (not connected)`]] : [])];
+  return html`
+    <div class="full"><${Field} label="Capture device" hint=${items.length ? `${items.length} video device(s) connected to the signage PC` : "No capture card is connected right now. The item is skipped until one is plugged in."}>
+      <div class="row"><div style="flex:1"><${Select} value=${o.device || ""} options=${opts} onChange=${(v) => setO({ device: v })}/></div>
+        <${Button} small icon="refresh" onClick=${() => devs.reload()}>Re-check</${Button}></div></${Field}></div>
+    <${Field} label="Picture fit"><${Select} value=${o.fit || "contain"} options=${FITS.slice(1)} onChange=${(v) => setO({ fit: v })}/></${Field}>
+    <${Field} label="Resolution" hint="Auto asks the card for 1080p"><${Select} value=${o.resolution || "auto"} onChange=${(v) => setO({ resolution: v })}
+      options=${[["auto", "Auto (1080p)"], ["720", "720p (lighter)"], ["1080", "1080p"], ["2160", "4K (if the card supports it)"]]}/></${Field}>
+    <div class="full"><${Toggle} checked=${o.audio !== false} label="Play the card's sound (pauses background music)" onChange=${(v) => setO({ audio: v })}/></div>
+    ${o.audio !== false ? html`<${VolumeField} label="Volume" value=${o.volume ?? null} onChange=${(v) => setO({ volume: v })} inherit="Full volume" hint="Only for this item"/>` : null}
+    <div class="full"><${Toggle} checked=${o.skip_black !== false} label="Only show when there is a picture" onChange=${(v) => setO({ skip_black: v })}/>
+      <div class="small muted" style="margin-top:4px">When the source is off or nothing is connected, the item is skipped and checked again every minute. If the picture goes dark for 15 s while on air, the playlist moves on.</div></div>
+    <div class="full callout info"><${Icon} name="info"/><div>Works with cameras, laptops, consoles and other HDMI sources. Copy-protected sources (most set-top boxes and streaming sticks playing paid apps) send a blank picture to capture cards.</div></div>`;
+}
+
 // -------------------------------------------------------------- item editor
 function StreamField({ it, setIt }) {
   const o = it.options || {};
@@ -478,6 +536,8 @@ function StreamField({ it, setIt }) {
       <div style="flex:1;min-width:0"><b>${kindLabel[check.kind] || "Stream"}</b><span>${check.kind === "live" || check.kind === "channel-live" || check.kind === "hls"
         ? "Live: plays until the item's duration ends — leave it empty to keep it on air" : check.kind === "playlist" ? "Plays the YouTube playlist — set a duration to move on"
         : "Plays to the end of the video, then the playlist continues"}</span></div><${Badge} kind="ok">Link OK</${Badge}></div>` : null}
+    <${LiveFinder} initial=${check?.ok && check.channel ? check.channel : ""} current=${o.url}
+      onPick=${(url, title) => { setIt({ ...it, title: it.title || title.slice(0, 120), options: { ...o, url } }); run(url); }}/>
     <div class="callout info"><${Icon} name="globe"/><div>YouTube needs an internet connection on the signage PC. If the link cannot play (offline, private or not embeddable) the player skips it and retries in 10 minutes.</div></div>
   </div>`;
 }
@@ -498,7 +558,8 @@ function ItemEditor({ item, boards, design, onClose, onSave, playlistId }) {
     if (it.type === "youtube" && !it.title) { const i = ytInfo(o.url); it.title = i?.kind === "live" ? "Live stream" : i ? "YouTube video" : "Stream"; }
     onSave(it);
   };
-  const durHint = it.type === "video" ? "Empty = play the whole video" : it.type === "youtube" ? "Empty = until the video ends (live: stays on air)" : "Empty = default";
+  const durHint = it.type === "video" ? "Empty = play the whole video" : it.type === "youtube" ? "Empty = until the video ends (live: stays on air)"
+    : it.type === "capture" ? "Empty = stays on air (until the schedule changes or the picture goes dark)" : "Empty = default";
   return html`<${Modal} title=${`${item._new ? "Add" : "Edit"} · ${TYPE_META[it.type].label}`} wide onClose=${onClose}
     footer=${html`<${Button} onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" onClick=${apply}>${item._new ? "Add to playlist" : "Apply"}</${Button}>`}>
     <div class="form cols2">
@@ -526,6 +587,7 @@ function ItemEditor({ item, boards, design, onClose, onSave, playlistId }) {
       ${it.type === "youtube" ? html`
         <${Field} label="Start at" hint="Skip an intro"><div class="input-group"><${Input} type="number" min="0" value=${o.start || ""} placeholder="0" onInput=${(v) => setO({ start: v || 0 })}/><span class="addon">sec</span></div></${Field}>
         <div class="full"><${Toggle} checked=${o.captions} label="Show YouTube captions when available" onChange=${(v) => setO({ captions: v })}/></div>` : null}
+      ${it.type === "capture" ? html`<${CaptureFields} o=${o} setO=${setO}/>` : null}
       ${it.type === "clock" ? html`<div class="full">${boardSel}</div>` : null}
       ${it.type === "playlist" ? html`<div class="full"><${Field} label="Playlist to play here" hint="Its slides play in this position with their own screen design, durations and transitions. Playlists inside it are skipped.">
           <${Select} value=${o.playlist_id} onChange=${(v) => setO({ playlist_id: Number(v) })}

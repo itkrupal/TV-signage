@@ -2,7 +2,7 @@
 // Runs unattended for weeks: every timer and media element is owned by the current
 // item and released on dispose; failures skip forward; manifests apply at item boundaries.
 
-import { renderItem, renderIdle } from "/static/shared/render.js";
+import { renderItem, renderIdle, captureDevices, pickCapture } from "/static/shared/render.js";
 import { mountFrame } from "/static/shared/design.js";
 import { mountMusic } from "/static/shared/music.js";
 
@@ -30,6 +30,19 @@ const state = {
   bad: new Map(), // item id -> time it failed; skipped quietly for BAD_RETRY_MS, then retried
 };
 const BAD_RETRY_MS = 10 * 60 * 1000;
+const CAPTURE_RETRY_MS = 60 * 1000; // a dark capture input (source off) is checked again every minute
+
+let captureWarned = false;
+const darkCaptures = new Set();
+async function captureReady(item) {
+  let devs = [];
+  try { devs = await captureDevices(); } catch {}
+  const named = devs.some((d) => d.label);
+  const ok = devs.length > 0 && (!named || !!pickCapture(devs, item.options?.device));
+  if (!ok && !captureWarned) { captureWarned = true; report("warning", `Capture card not connected: '${item.title}' is skipped until it is plugged in`); }
+  if (ok) captureWarned = false;
+  return ok;
+}
 if (PREVIEW) window.__kpcc = state; // lets UI tests read what the preview shows
 
 function api(path) {
@@ -56,7 +69,7 @@ let reportBudget = 20;
 setInterval(() => { reportBudget = 20; }, 60000);
 function report(level, message, extra = {}) {
   state.errors += level === "error" ? 1 : 0;
-  state.lastError = { level, message, ts: Date.now() };
+  if (level !== "info") state.lastError = { level, message, ts: Date.now() };
   console[level === "error" ? "error" : "warn"]("[kpcc]", message);
   if (reportBudget-- > 0) postJSON(`/api/player/${SCREEN}/error`, { level, message, ...extra });
 }
@@ -149,13 +162,14 @@ async function advance(direction = 1) {
     if (state.pending) { adopt(state.pending); state.pending = null; }
     const n = state.items.length;
     if (!n) { showIdle("No content scheduled"); return; }
-    let offlineSkips = 0;
+    let offlineSkips = 0, captureSkips = 0;
     for (let attempt = 0; attempt < n; attempt++) {
       state.index = ((state.index + direction) % n + n) % n;
       direction = 1;
       const item = state.items[state.index];
       const failedAt = state.bad.get(item.id);
-      if (failedAt && Date.now() - failedAt < BAD_RETRY_MS) continue; // quarantined
+      if (failedAt && Date.now() - failedAt < (item.type === "capture" ? CAPTURE_RETRY_MS : BAD_RETRY_MS)) continue; // quarantined
+      if (item.type === "capture" && !PREVIEW && !(await captureReady(item))) { captureSkips++; continue; } // card unplugged: skip quietly
       if (item.type === "youtube" && !(await isOnline())) { // no internet: skip at once, no error, retry next loop
         offlineSkips++;
         if (!net.announced) { net.announced = true; report("warning", "No internet: YouTube slides are skipped until the connection returns"); }
@@ -163,12 +177,14 @@ async function advance(direction = 1) {
       }
       if (item.type === "youtube") net.announced = false;
       const ok = await show(item);
+      if (ok && item.type === "capture") darkCaptures.delete(item.id);
       if (ok) { state.failures = 0; state.bad.delete(item.id); return; }
       state.bad.set(item.id, Date.now());
       state.failures++;
     }
-    showIdle(offlineSkips ? "Waiting for internet" : "All items failed — retrying shortly");
-    if (!state.following) state.timer = setTimeout(() => advance(), offlineSkips ? 20000 : 30000);
+    const waitingCapture = captureSkips || state.items.every((x) => x.type === "capture");
+    showIdle(offlineSkips ? "Waiting for internet" : waitingCapture ? "Waiting for the capture input" : "All items failed — retrying shortly");
+    if (!state.following) state.timer = setTimeout(() => advance(), offlineSkips ? 20000 : waitingCapture ? 15000 : 30000);
   } finally {
     state.advancing = false;
   }
@@ -197,7 +213,10 @@ async function show(item) {
   try {
     await r.ready;
   } catch (e) {
-    report("error", e.message, { item_id: item.id, media_id: item.media?.id });
+    if (item.type === "capture" && /^No picture/.test(e.message)) { // source off: normal, say so once
+      if (!darkCaptures.has(item.id)) { darkCaptures.add(item.id); report("info", e.message, { item_id: item.id }); }
+    }
+    else report("error", e.message, { item_id: item.id, media_id: item.media?.id });
     r.dispose();
     layer.remove();
     return false;
@@ -211,11 +230,11 @@ async function show(item) {
   layer.classList.add("kp-active");
   frame.apply(ctx.designOverride || state.manifest?.designs?.[item.design_ref] || state.manifest?.design, ctx); // queued playlists keep their own design
   frame.takeover(item.options?.frame === "full", item.type === "qr");
-  music.duck((item.type === "video" || item.type === "youtube") && item.options?.muted === false);
+  music.duck(((item.type === "video" || item.type === "youtube") && item.options?.muted === false) || !!r.hasSound?.());
   r.start?.();
   if (prev) retire(prev, tr);
   const isVideo = item.type === "video";
-  const isStream = item.type === "youtube";
+  const isStream = item.type === "youtube" || item.type === "capture";
   r.onError = (e) => {
     report("error", e.message, { item_id: item.id, media_id: item.media?.id });
     state.bad.set(item.id, Date.now());

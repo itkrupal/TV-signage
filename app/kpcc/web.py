@@ -85,6 +85,15 @@ class StreamResponse:
         self.runner = runner
 
 
+class PipeResponse:
+    """Long-lived raw byte stream (live MJPEG preview, live audio). ``runner(write)`` runs in the request thread;
+    ``write(bytes)`` raises OSError once the client has gone."""
+
+    def __init__(self, content_type: str, runner):
+        self.content_type = content_type
+        self.runner = runner
+
+
 # ------------------------------------------------------------------ request
 class Request:
     def __init__(self, handler: "Handler", method: str):
@@ -265,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(req, result)
         if isinstance(result, StreamResponse):
             return self._send_stream(result)
+        if isinstance(result, PipeResponse):
+            return self._send_pipe(result)
         self.send_response(result.status)
         self._common_headers()
         for k, v in result.headers.items():
@@ -347,6 +358,24 @@ class Handler(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
+
+    def _send_pipe(self, pr: "PipeResponse"):
+        self.send_response(200)
+        self._common_headers()
+        self.send_header("Content-Type", pr.content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        self.close_connection = True
+
+        def write(data: bytes) -> None:
+            self.wfile.write(data)
+            self.wfile.flush()
+
+        try:
+            pr.runner(write)
+        except (BrokenPipeError, ConnectionResetError, socket.timeout, OSError):
+            pass
 
     def _send_stream(self, sr: StreamResponse):
         self.send_response(200)

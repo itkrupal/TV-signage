@@ -377,6 +377,92 @@ export function renderQrSlide(item, ctx) {
   return { el: root, ready: Promise.resolve(), start() {}, dispose() { root.remove(); } };
 }
 
+// ---------------------------------------------------------------- capture card (HDMI input via USB, UVC)
+/** Capture devices the browser can see. Labels are only filled in after camera permission (the kiosk grants it). */
+export async function captureDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+}
+
+/** The device an item asks for: its name contains the saved name; an empty name means the first capture device. */
+export function pickCapture(devices, want) {
+  const w = String(want || "").trim().toLowerCase();
+  return w ? devices.find((d) => d.label.toLowerCase().includes(w)) || null : devices[0] || null;
+}
+
+const CAPTURE_SIZE = { auto: [1920, 1080], "1080": [1920, 1080], "720": [1280, 720], "2160": [3840, 2160] };
+
+export function renderCapture(item, ctx) {
+  const o = item.options || {};
+  const root = el("div", "kp-item kp-black kp-capture");
+  if (ctx.preview) { // the admin's browser has no access to the TV's capture card
+    root.innerHTML = `<div class="kp-capture-ph"><div class="ic">⎚</div><b>${esc(item.title || "Capture input")}</b>
+      <span>Shows the live picture from ${esc(o.device || "the USB capture card")} on the TV</span></div>`;
+    return { el: root, ready: Promise.resolve(), start() {}, dispose() { root.remove(); } };
+  }
+  const v = document.createElement("video");
+  v.className = "kp-media-fill"; v.autoplay = true; v.playsInline = true;
+  v.style.objectFit = o.fit === "cover" ? "cover" : o.fit === "stretch" ? "fill" : "contain";
+  root.appendChild(v);
+  const api = { el: root, onEnded: null, onError: null };
+  let stream = null, watch = null, disposed = false;
+  const stop = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; };
+  const fail = (msg) => { if (!disposed) api.onError?.(new Error(msg)); };
+  api.ready = (async () => {
+    const devs = await captureDevices();
+    const dev = pickCapture(devs, o.device);
+    if (!dev) throw new Error(`Capture card not connected${o.device ? ` (${o.device})` : ""}: ${item.title}`);
+    const [w, h] = CAPTURE_SIZE[o.resolution] || CAPTURE_SIZE.auto;
+    const video = { deviceId: { exact: dev.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 60 } };
+    let audio = false;
+    if (o.audio !== false) { // the card's own sound input belongs to the same physical device (same groupId)
+      const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.groupId && d.groupId === dev.groupId);
+      if (mics[0]) audio = { deviceId: { exact: mics[0].deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video, audio }); }
+    catch (e) {
+      if (!audio) throw new Error(`Cannot open the capture card (${e.name}): ${item.title}`);
+      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); // picture without sound beats nothing
+    }
+    if (disposed) { stop(); throw new Error("disposed"); }
+    v.srcObject = stream;
+    v.muted = !stream.getAudioTracks().length;
+    v.volume = Math.max(0, Math.min(1, o.volume ?? 1));
+    await withTimeout(new Promise((res) => v.readyState >= 2 ? res() : v.addEventListener("loadeddata", res, { once: true })), 8000, "capture card picture");
+    try { await v.play(); } catch {}
+    if (o.skip_black !== false && await isBlack(v)) { stop(); throw new Error(`No picture on the capture input (nothing connected or switched off): ${item.title}`); }
+  })();
+  api.start = () => {
+    const track = stream?.getVideoTracks()[0];
+    track?.addEventListener("ended", () => fail(`Capture card disconnected: ${item.title}`));
+    if (o.skip_black !== false) { // the source switched off while on air: go back to the playlist
+      let blackSince = 0;
+      watch = setInterval(async () => {
+        if (await isBlack(v, 1)) { blackSince ||= Date.now(); if (Date.now() - blackSince > 15000) fail(`Capture input went dark: ${item.title}`); }
+        else blackSince = 0;
+      }, 3000);
+    }
+  };
+  api.dispose = () => { disposed = true; clearInterval(watch); stop(); v.srcObject = null; root.remove(); };
+  api.hasSound = () => !!stream?.getAudioTracks().length;
+  return api;
+}
+
+/** True when the picture stays (almost) black, i.e. no source is sending a signal. */
+async function isBlack(v, samples = 4) {
+  const c = document.createElement("canvas"); c.width = 64; c.height = 36;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  for (let i = 0; i < samples; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 700));
+    try { g.drawImage(v, 0, 0, 64, 36); } catch { return false; }
+    const d = g.getImageData(0, 0, 64, 36).data;
+    let sum = 0, max = 0;
+    for (let k = 0; k < d.length; k += 4) { const y = (d[k] * 2 + d[k + 1] * 5 + d[k + 2]) >> 3; sum += y; if (y > max) max = y; }
+    if (sum / (d.length / 4) > 10 || max > 40) return false;
+  }
+  return true;
+}
+
 export function renderItem(item, ctx) {
   switch (item.type) {
     case "image": return renderImage(item, ctx);
@@ -386,6 +472,7 @@ export function renderItem(item, ctx) {
     case "promo": return renderPromo(item, ctx);
     case "youtube": return renderYouTube(item, ctx);
     case "qr": return renderQrSlide(item, ctx);
+    case "capture": return renderCapture(item, ctx);
     default: throw new Error(`Unknown item type ${item.type}`);
   }
 }

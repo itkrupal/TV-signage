@@ -118,6 +118,7 @@ const P = {
   frame: "M3 4h18v16H3z|M15 4v12|M3 16h18",
   music: "M9 18V6l11-2v12|c6,18,3|c17,16,3",
   volume: "M4 9h4l5-4v14l-5-4H4z|M16.5 9a4 4 0 0 1 0 6|M19 6a8 8 0 0 1 0 12",
+  hdmi: "M3 7h18v8l-3 3H6l-3-3z|M7 11h10",
   qr: "M4 4h6v6H4z|M14 4h6v6h-6z|M4 14h6v6H4z|M14 14h2v2h-2z|M18 14h2|M14 18h2v2|M18 18h2v2h-2z|M6.5 6.5h1v1h-1z|M16.5 6.5h1v1h-1z|M6.5 16.5h1v1h-1z",
   audio: "M9 18V6l11-2v12|c6,18,3|c17,16,3",
   wifi: "M2 9a15 15 0 0 1 20 0|M5 12.5a10 10 0 0 1 14 0|M8.5 16a5 5 0 0 1 7 0|M12 19.5v.01",
@@ -267,6 +268,7 @@ export const TYPE_META = {
   youtube: { icon: "youtube", label: "YouTube / stream" },
   qr: { icon: "qr", label: "Scan me (QR code)" },
   playlist: { icon: "playlist", label: "Playlist (queued)" },
+  capture: { icon: "hdmi", label: "Capture input (HDMI)" },
 };
 
 // Client-side YouTube link reader (the server validates again). Returns { id, kind } or null.

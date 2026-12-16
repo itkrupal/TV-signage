@@ -324,3 +324,10 @@
 .kp-zone-side.qcol-light { background: color-mix(in srgb, #ffffff var(--qr-a, 85%), transparent); color: #10131c; }
 .kp-zone-side.qcol-dark { background: color-mix(in srgb, #0b0d12 var(--qr-a, 85%), transparent); color: #fff; }
 .kp-zone-side.qcol-none { background: transparent; box-shadow: none !important; }
+
+/* capture input placeholder (admin preview: the capture card is on the TV's PC) */
+.kp-capture-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2cqmin; text-align: center;
+  background: radial-gradient(80% 80% at 50% 40%, #1a2333, #07090d); color: #e6ebf5; font-family: Inter, sans-serif; }
+.kp-capture-ph .ic { font-size: 14cqmin; line-height: 1; opacity: .8; }
+.kp-capture-ph b { font-size: 4cqmin; font-weight: 600; }
+.kp-capture-ph span { font-size: 2.4cqmin; opacity: .7; max-width: 70cqw; }

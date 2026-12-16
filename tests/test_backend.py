@@ -333,13 +333,85 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(self.app.manifest.build(1)["screen"]["theme"], "premium-light")
 
     # ------------------------------------------------- streams / design / channel switching
+    def test_capture_item(self):
+        st, p, _ = self.c.req("POST", "/api/playlists", {"name": "HDMI", "items": [
+            {"type": "capture", "title": "Laptop", "options": {"device": "USB3 Video", "audio": False, "resolution": "720", "fit": "cover", "evil": 1}}]})
+        self.assertEqual(st, 200, p)
+        o = p["items"][0]["options"]
+        self.assertEqual((o["device"], o["audio"], o["resolution"], o["fit"], o["skip_black"]), ("USB3 Video", False, "720", "cover", True))
+        self.assertNotIn("evil", o)
+        m = self.app.manifest.build(1, p["id"])
+        it = m["items"][0]
+        self.assertEqual((it["type"], it["duration"], it["options"]["volume"]), ("capture", None, 1.0))
+        st, _, _ = self.c.req("POST", "/api/playlists", {"name": "Bad", "items": [{"type": "capture", "options": {"resolution": "8k"}}]})
+        self.assertEqual(st, 400)
+        st, d, _ = self.c.req("GET", "/api/capture/devices")
+        self.assertEqual(st, 200)
+        self.assertIsInstance(d["items"], list)
+
+    @unittest.skipUnless(__import__("shutil").which("ffmpeg"), "ffmpeg not installed")
+    def test_capture_page_simulated_card(self):
+        """Capture page endpoints against the simulated card: list, signal, live picture, show on TV."""
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"KPCC_FAKE_CAPTURE": "1"}):
+            st, d, _ = self.c.req("GET", "/api/capture/devices")
+            fake = [x for x in d["items"] if x["node"] == "fake"]
+            self.assertEqual(len(fake), 1)
+            st, sig, _ = self.c.req("GET", "/api/capture/probe?node=fake")
+            self.assertEqual(st, 200, sig)
+            self.assertEqual((sig["width"], sig["height"], sig["picture"], sig["sound"]), (1280, 720, True, True))
+            run = self.app.capture.video_preview("fake")
+            got = bytearray()
+            def write(b):
+                got.extend(b)
+                if len(got) > 40000:
+                    raise BrokenPipeError
+            with self.assertRaises(BrokenPipeError):
+                run(write)
+            self.assertTrue(got.startswith(b"--kpccframe"))
+            self.assertEqual(self.app.capture._procs, {})  # ffmpeg stopped when the viewer left
+            st, ov, _ = self.c.req("POST", "/api/capture/show", {"node": "fake", "minutes": 2})
+            self.assertEqual(st, 200, ov)
+            pl = self.app.content.playlist(ov["playlist_id"])
+            self.assertEqual(pl["items"][0]["type"], "capture")
+            self.c.req("DELETE", "/api/screens/1/override")
+        st, _, _ = self.c.req("GET", "/api/capture/probe?node=/dev/nothing")
+        self.assertEqual(st, 404)
+
+    def test_youtube_channel_handles(self):
+        """@handle links become the channel's permanent live link; the live list parses YouTube's page (no network here)."""
+        from unittest import mock
+        from kpcc import youtube
+        cid = "UC" + "a" * 22
+        lockup = lambda vid, title, rows: {"lockupViewModel": {"contentId": vid, "metadata": {"lockupMetadataViewModel": {
+            "title": {"content": title}, "metadata": {"rows": [{"parts": [{"text": {"content": r}} for r in rows]}]}}}}}
+        page = (f'<link rel="canonical" href="https://www.youtube.com/channel/{cid}"><meta property="og:title" content="News &amp; Co">'
+                '<script>var ytInitialData = ' + json.dumps({"items": [lockup("AAAAAAAAAAA", "24x7 live", ["120 watching"]),
+                                                                    lockup("BBBBBBBBBBB", "Yesterday's show", ["Streamed 1 day ago"]),
+                                                                    lockup("CCCCCCCCCCC", "Tonight", ["Scheduled for 8 PM"])]}) + ';</script>')
+        youtube._IDS.clear(); youtube._LIVES.clear()
+        with mock.patch.object(youtube, "_get", return_value=page), mock.patch.object(youtube, "_embeddable", return_value=True):
+            from kpcc.content import parse_stream_url
+            info = parse_stream_url("https://www.youtube.com/@newsco/live")
+            self.assertEqual((info["kind"], info["url"]), ("channel-live", f"https://www.youtube.com/channel/{cid}/live"))
+            st, r, _ = self.c.req("GET", "/api/youtube/lives?channel=newsco")
+            self.assertEqual(st, 200, r)
+            self.assertEqual(r["name"], "News & Co")
+            self.assertEqual([(x["video_id"], x["live"], x["upcoming"]) for x in r["streams"]],
+                             [("AAAAAAAAAAA", True, False), ("CCCCCCCCCCC", False, True)])
+            st, p, _ = self.c.req("POST", "/api/playlists", {"name": "News", "items": [
+                {"type": "youtube", "options": {"url": "youtube.com/@newsco/live"}}]})
+            self.assertEqual(p["items"][0]["options"]["url"], f"https://www.youtube.com/channel/{cid}/live")
+        st, _, _ = self.c.req("GET", "/api/youtube/lives?channel=" + "bad%20%3Cname%3E!")
+        self.assertEqual(st, 400)
+
     def test_stream_links(self):
         from kpcc.content import parse_stream_url
         self.assertEqual(parse_stream_url("https://youtu.be/aqz-KE-bpKQ?t=1m5s")["start"], 65)
         self.assertEqual(parse_stream_url("youtube.com/live/jfKfPfyJRdk")["kind"], "live")
         self.assertEqual(parse_stream_url("https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI")["kind"], "playlist")
         self.assertEqual(parse_stream_url("https://cdn.example.com/live/index.m3u8")["kind"], "hls")
-        for bad in ("", "https://www.youtube.com/@somechannel", "https://example.com/page.html", "javascript:alert(1)"):
+        for bad in ("", "https://example.com/page.html", "javascript:alert(1)"):
             with self.assertRaises(Exception):
                 parse_stream_url(bad)
         st, p, _ = self.c.req("POST", "/api/playlists", {"name": "Streams", "items": [

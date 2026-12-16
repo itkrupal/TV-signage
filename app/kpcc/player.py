@@ -330,6 +330,9 @@ class PlayerManager:
                 "--autoplay-policy=no-user-gesture-required", "--password-store=basic", "--disable-pinch",
                 "--overscroll-history-navigation=0", "--check-for-update-interval=31536000", "--hide-scrollbars",
                 "--disable-component-update", "--disable-sync", "--deny-permission-prompts",
+                # capture-card items: the kiosk only ever opens our own player page, so its camera/microphone
+                # requests are granted without a prompt nobody could click
+                "--use-fake-ui-for-media-stream",
                 "--disable-background-networking", "--simulate-outdated-no-au=Tue, 31 Dec 2099 23:59:59 GMT",
                 "--class=kpcc-signage-player", "--disable-background-timer-throttling",
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
