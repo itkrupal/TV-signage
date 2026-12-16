@@ -8,6 +8,36 @@ KPCC Signage is a local digital signage system for reception TVs. It runs entire
   library, playlists (drag and drop), world clocks, scheduling, settings, logs and diagnostics.
 - **Backend.** Python standard library + SQLite, with no pip packages. It is managed by systemd and starts automatically
   after boot.
+- **Android app.** A native Kotlin/Compose admin app in [`mobile/`](mobile/README.md). It finds signage servers on the
+  network on its own, or connects over a USB cable.
+
+## Screenshots
+
+All screenshots use demo content.
+
+### On the TV
+
+![World clocks with the Heritage analog face](docs/screenshots/tv-heritage-clocks.jpg)
+
+| Cards grid world clock | Banner with a live clock panel |
+|---|---|
+| ![Global offices clock grid](docs/screenshots/tv-world-offices.jpg) | ![Split layout: banner and clocks](docs/screenshots/tv-split-clock-banner.jpg) |
+
+Seven analog clock faces. Each one can show Roman numerals, 1–12, 12 · 3 · 6 · 9 or no numerals:
+
+![Clock faces: Heritage, Classic, Midnight gold, Bold bars, Soft depth, Minimal, Modern](docs/screenshots/clock-faces.jpg)
+
+### Admin panel
+
+| Overview | Playlists |
+|---|---|
+| ![Overview](docs/screenshots/admin-overview.jpg) | ![Playlists](docs/screenshots/admin-playlists.jpg) |
+| **Media library** | **Weekly schedule** |
+| ![Media library](docs/screenshots/admin-media.jpg) | ![Schedule](docs/screenshots/admin-schedule.jpg) |
+| **World clocks and the face picker** | **Background music** |
+| ![World clocks](docs/screenshots/admin-clock-faces.jpg) | ![Background music](docs/screenshots/admin-music.jpg) |
+| **Live preview and "switch channel now"** | **Full-screen banner** |
+| ![Live preview](docs/screenshots/admin-live-preview.jpg) | ![Banner slide](docs/screenshots/tv-banner.jpg) |
 
 ## Quick start
 
