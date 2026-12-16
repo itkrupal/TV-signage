@@ -41,7 +41,7 @@ export function LivePreview({ route }) {
           ${hb ? html`<dl class="kv">
             <dt>Item</dt><dd>${hb.item ? `${hb.item.index + 1}/${hb.item.count} · ${hb.item.title}` : "—"}</dd>
             <dt>Type</dt><dd>${TYPE_META[hb.item?.type]?.label || "—"}</dd>
-            <dt>Playlist</dt><dd>${hb.playlist?.name || "—"}</dd>
+            <dt>Playlist</dt><dd>${hb.playlist?.name || "—"}${hb.playlist?.fallback_for ? html` <span class="muted small">(instead of ${hb.playlist.fallback_for}, which cannot play now)</span>` : null}</dd>
             <dt>Update pending</dt><dd>${hb.pending_update ? "Yes — applies after current item" : "No"}</dd>
             <dt>Player uptime</dt><dd>${dur(hb.uptime)}</dd>
             <dt>Errors since start</dt><dd>${hb.errors || 0}</dd></dl>`

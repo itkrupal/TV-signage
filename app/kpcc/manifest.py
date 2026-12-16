@@ -82,7 +82,7 @@ class ManifestService:
 
         playlist, items, skipped, design, designs = None, [], [], None, {}
 
-        def add_items(p, prefix="", depth=0):
+        def add_items(p, prefix="", depth=0, out=None):
             """Appends a playlist's enabled items. A 'playlist' item plays another playlist in its place (one level
             deep, so queues cannot loop into themselves); its slides keep their own playlist's design and defaults."""
             ps = p["settings"] or {}
@@ -107,7 +107,7 @@ class ManifestService:
                     except Exception:
                         skipped.append({"id": iid, "reason": "playlist not found"})
                         continue
-                    add_items(sub, f"{iid}:", depth + 1)
+                    add_items(sub, f"{iid}:", depth + 1, out)
                     continue
                 media = self._media(it["media_id"])
                 if t in ("image", "video") and not media:
@@ -142,7 +142,7 @@ class ManifestService:
                          "max_seconds": s["video"]["max_seconds"]}
                 if t in ("image", "video"):
                     o = {**o, "fit": o.get("fit") or s["fit"], "backdrop": o.get("backdrop") or s["backdrop"]}
-                items.append({
+                (items if out is None else out).append({
                     "id": iid if prefix else it["id"], "type": t, "title": it["title"] or it.get("media_title") or t.title(),
                     "duration": dur,
                     "transition": it["transition"] or ps.get("transition") or s["transition"],
@@ -161,6 +161,18 @@ class ManifestService:
                 playlist = {"id": p["id"], "name": p["name"], "shuffle": bool(ps.get("shuffle"))}
                 add_items(p)
                 design = designs.get(str(p["id"]))
+        # nothing on air can play (capture card unplugged, YouTube offline…): the player falls back to these
+        fallback = None
+        if not playlist_override and pid:
+            fid = content.fallback_playlist(screen)
+            if fid:
+                try:
+                    fp = content.playlist(fid)
+                    fb_items: list = []
+                    add_items(fp, "fb:", 0, fb_items)
+                    fallback = {"playlist": {"id": fp["id"], "name": fp["name"]}, "items": fb_items}
+                except Exception:
+                    fallback = None
         music = self.resolve_music(s.get("music"))  # background music belongs to the screen, not to a playlist
         idle = dict(s["idle"])
         idle["clock_board_id"] = use_board(idle.get("clock_board_id") or self.db.value(
@@ -173,7 +185,7 @@ class ManifestService:
             "screen": {"id": screen["id"], "name": screen["name"], "enabled": screen["enabled"],
                        "theme": s["theme"], "hide_cursor": s["hide_cursor"], "background": bg, "brand": brand,
                        "idle": idle, "restart": s["restart"], "video": s["video"]},
-            "playlist": playlist, "items": items, "skipped": skipped, "design": design, "designs": designs, "music": music,
+            "playlist": playlist, "items": items, "fallback": fallback, "skipped": skipped, "design": design, "designs": designs, "music": music,
             "boards": {str(k): v for k, v in boards.items()},
             "source": {"reason": reason, "schedule": {"id": sched["id"], "name": sched["name"]} if sched else None},
         }

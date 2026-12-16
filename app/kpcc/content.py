@@ -892,6 +892,23 @@ class Content:
             return False
         return True
 
+    def fallback_playlist(self, screen: dict, at: dt.datetime | None = None) -> int | None:
+        """What the schedule plays when the playlist on air has nothing it can show (capture card unplugged,
+        no internet for YouTube…): the next rule down: override -> time slot -> the screen's default."""
+        at = at or dt.datetime.now()
+        pid, reason, sched = self.active_playlist(screen, at)
+        rows = self.db.all("SELECT * FROM schedules WHERE enabled=1 AND (screen_id IS NULL OR screen_id=?) "
+                           "ORDER BY priority DESC, (screen_id IS NULL), id DESC", (screen["id"],))
+        below = rows if reason == "override" else rows[[r["id"] for r in rows].index(sched["id"]) + 1:] if sched else []
+        for s in below:
+            if self.schedule_matches(s, at) and s["playlist_id"] != pid:
+                return s["playlist_id"]
+        if reason in ("override", "schedule"):
+            d = screen.get("default_playlist_id") or self.db.value("SELECT id FROM playlists WHERE is_default=1 LIMIT 1")
+            if d and d != pid:
+                return d
+        return None
+
     def active_playlist(self, screen: dict, at: dt.datetime | None = None) -> tuple[int | None, str, dict | None]:
         """Returns (playlist_id, reason, schedule)."""
         at = at or dt.datetime.now()

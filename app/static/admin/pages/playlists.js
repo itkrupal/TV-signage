@@ -513,7 +513,7 @@ function CaptureFields({ o, setO }) {
     <div class="full"><${Toggle} checked=${o.audio !== false} label="Play the card's sound (pauses background music)" onChange=${(v) => setO({ audio: v })}/></div>
     ${o.audio !== false ? html`<${VolumeField} label="Volume" value=${o.volume ?? null} onChange=${(v) => setO({ volume: v })} inherit="Full volume" hint="Only for this item"/>` : null}
     <div class="full"><${Toggle} checked=${o.skip_black !== false} label="Only show when there is a picture" onChange=${(v) => setO({ skip_black: v })}/>
-      <div class="small muted" style="margin-top:4px">When the source is off or nothing is connected, the item is skipped and checked again every minute. If the picture goes dark for 15 s while on air, the playlist moves on.</div></div>
+      <div class="small muted" style="margin-top:4px">When the source is off or nothing is connected, the item is skipped and checked again every minute. If the picture goes dark or stops for about 10 s while on air, the playlist moves on; when nothing else in the playlist can play, the TV shows what the schedule would play instead and comes back when the picture returns.</div></div>
     <div class="full callout info"><${Icon} name="info"/><div>Works with cameras, laptops, consoles and other HDMI sources. Copy-protected sources (most set-top boxes and streaming sticks playing paid apps) send a blank picture to capture cards.</div></div>`;
 }
 

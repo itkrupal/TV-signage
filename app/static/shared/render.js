@@ -416,9 +416,10 @@ export function renderCapture(item, ctx) {
   root.appendChild(v);
   let view = null;
   const api = { el: root, onEnded: null, onError: null };
-  let stream = null, watch = null, disposed = false;
+  let stream = null, watch = null, stall = null, disposed = false;
   const stop = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; };
-  const fail = (msg) => { if (!disposed) api.onError?.(new Error(msg)); };
+  let failed = false;
+  const fail = (msg) => { if (!disposed && !failed) { failed = true; api.onError?.(new Error(msg)); } };
   api.ready = (async () => {
     const devs = await captureDevices();
     const dev = pickCapture(devs, o.device);
@@ -460,20 +461,26 @@ export function renderCapture(item, ctx) {
   api.start = () => {
     const track = stream?.getVideoTracks()[0];
     track?.addEventListener("ended", () => fail(`Capture card disconnected: ${item.title}`));
+    // frames stop arriving (card unplugged mid-stream, driver stalled): back to the playlist / schedule
+    let lastFrame = Date.now();
+    const onFrame = () => { lastFrame = Date.now(); if (!disposed) v.requestVideoFrameCallback(onFrame); };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(onFrame);
+    stall = setInterval(() => { if (Date.now() - lastFrame > 8000) fail(`Capture video stopped: ${item.title}`); }, 2000);
     if (o.skip_black !== false) { // the source switched off while on air: go back to the playlist
       let blackSince = 0;
       watch = setInterval(async () => {
-        if (await isBlack(v, 1)) { blackSince ||= Date.now(); if (Date.now() - blackSince > 15000) fail(`Capture input went dark: ${item.title}`); }
+        if (await isBlack(v, 1)) { blackSince ||= Date.now(); if (Date.now() - blackSince > 10000) fail(`Capture input went dark: ${item.title}`); }
         else blackSince = 0;
       }, 3000);
     }
   };
-  api.dispose = () => { disposed = true; clearInterval(watch); view?.stop(); stop(); v.srcObject = null; root.remove(); };
+  api.dispose = () => { disposed = true; clearInterval(watch); clearInterval(stall); view?.stop(); stop(); v.srcObject = null; root.remove(); };
   api.hasSound = () => !!stream?.getAudioTracks().length;
   return api;
 }
 
-/** True when the picture stays (almost) black, i.e. no source is sending a signal. */
+/** True when the picture stays black or one flat colour (a card's blue/grey "no signal" screen), i.e. no source
+ *  is sending a picture. */
 async function isBlack(v, samples = 4) {
   const c = document.createElement("canvas"); c.width = 64; c.height = 36;
   const g = c.getContext("2d", { willReadFrequently: true });
@@ -481,9 +488,11 @@ async function isBlack(v, samples = 4) {
     if (i) await new Promise((r) => setTimeout(r, 700));
     try { g.drawImage(v, 0, 0, 64, 36); } catch { return false; }
     const d = g.getImageData(0, 0, 64, 36).data;
-    let sum = 0, max = 0;
-    for (let k = 0; k < d.length; k += 4) { const y = (d[k] * 2 + d[k + 1] * 5 + d[k + 2]) >> 3; sum += y; if (y > max) max = y; }
-    if (sum / (d.length / 4) > 10 || max > 40) return false;
+    let sum = 0, max = 0, min = 255;
+    for (let k = 0; k < d.length; k += 4) { const y = (d[k] * 2 + d[k + 1] * 5 + d[k + 2]) >> 3; sum += y; if (y > max) max = y; if (y < min) min = y; }
+    const dark = sum / (d.length / 4) <= 10 && max <= 40;
+    const flat = max - min <= 12; // one colour over the whole frame: no real picture
+    if (!dark && !flat) return false;
   }
   return true;
 }

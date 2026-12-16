@@ -110,6 +110,7 @@ function adopt(m) {
   const pos = samePlaylist && prevId != null ? items.findIndex((i) => i.id === prevId) : -1;
   state.index = pos >= 0 ? pos : -1;
   state.failures = 0;
+  if (state.fb && state.fb.id !== m.fallback?.playlist?.id) state.fb = null;
   applyTheme(m);
   frame.apply(ctx.designOverride || m.design, ctx);
   music.apply(ctx.musicOverride !== undefined ? ctx.musicOverride : m.music, ctx);
@@ -155,6 +156,32 @@ function scheduleEnd(ms) {
   state.timer = setTimeout(() => advance(), ms);
 }
 
+/** Tries the items of `list` from `pos.index` on; shows the first that can play. */
+async function tryItems(list, pos, direction) {
+  const n = list.length;
+  const res = { ok: false, offlineSkips: 0, captureSkips: 0 };
+  for (let attempt = 0; attempt < n; attempt++) {
+    pos.index = ((pos.index + direction) % n + n) % n;
+    direction = 1;
+    const item = list[pos.index];
+    const failedAt = state.bad.get(item.id);
+    if (failedAt && Date.now() - failedAt < (item.type === "capture" ? CAPTURE_RETRY_MS : BAD_RETRY_MS)) continue; // quarantined
+    if (item.type === "capture" && !PREVIEW && !(await captureReady(item))) { res.captureSkips++; continue; } // card unplugged: skip quietly
+    if (item.type === "youtube" && !(await isOnline())) { // no internet: skip at once, no error, retry next loop
+      res.offlineSkips++;
+      if (!net.announced) { net.announced = true; report("warning", "No internet: YouTube slides are skipped until the connection returns"); }
+      continue;
+    }
+    if (item.type === "youtube") net.announced = false;
+    const ok = await show(item);
+    if (ok && item.type === "capture") darkCaptures.delete(item.id);
+    if (ok) { state.failures = 0; state.bad.delete(item.id); res.ok = true; return res; }
+    state.bad.set(item.id, Date.now());
+    state.failures++;
+  }
+  return res;
+}
+
 async function advance(direction = 1) {
   if (state.advancing) return;
   state.advancing = true;
@@ -163,30 +190,27 @@ async function advance(direction = 1) {
     if (state.reloadAtBoundary && !PREVIEW) { location.reload(); return; }
     if (state.pending) { adopt(state.pending); state.pending = null; }
     const n = state.items.length;
-    if (!n) { showIdle("No content scheduled"); return; }
-    let offlineSkips = 0, captureSkips = 0;
-    for (let attempt = 0; attempt < n; attempt++) {
-      state.index = ((state.index + direction) % n + n) % n;
-      direction = 1;
-      const item = state.items[state.index];
-      const failedAt = state.bad.get(item.id);
-      if (failedAt && Date.now() - failedAt < (item.type === "capture" ? CAPTURE_RETRY_MS : BAD_RETRY_MS)) continue; // quarantined
-      if (item.type === "capture" && !PREVIEW && !(await captureReady(item))) { captureSkips++; continue; } // card unplugged: skip quietly
-      if (item.type === "youtube" && !(await isOnline())) { // no internet: skip at once, no error, retry next loop
-        offlineSkips++;
-        if (!net.announced) { net.announced = true; report("warning", "No internet: YouTube slides are skipped until the connection returns"); }
-        continue;
-      }
-      if (item.type === "youtube") net.announced = false;
-      const ok = await show(item);
-      if (ok && item.type === "capture") darkCaptures.delete(item.id);
-      if (ok) { state.failures = 0; state.bad.delete(item.id); return; }
-      state.bad.set(item.id, Date.now());
-      state.failures++;
+    // the playlist on air is always tried first, so the TV returns to it as soon as it can play again
+    const main = n ? await tryItems(state.items, state, direction) : { ok: false, offlineSkips: 0, captureSkips: 0 };
+    if (main.ok) {
+      if (state.fb) { report("info", `Back to '${state.manifest?.playlist?.name || "the playlist"}'`); state.fb = null; }
+      return;
     }
-    const waitingCapture = captureSkips || state.items.every((x) => x.type === "capture");
-    showIdle(offlineSkips ? "Waiting for internet" : waitingCapture ? "Waiting for the capture input" : "All items failed — retrying shortly");
-    if (!state.following) state.timer = setTimeout(() => advance(), offlineSkips ? 20000 : waitingCapture ? 15000 : 30000);
+    // nothing in it can play (capture card unplugged or dark, no internet for YouTube…): play what the
+    // schedule would play without it — the time slot under an override, or the screen's default playlist
+    const fb = state.manifest?.fallback;
+    if (fb?.items?.length && !PREVIEW && !state.following) {
+      if (!state.fb) {
+        state.fb = { index: -1, id: fb.playlist?.id };
+        report("info", `Nothing in '${state.manifest?.playlist?.name || "the playlist"}' can play right now: showing '${fb.playlist?.name}' until it can`);
+      }
+      const r = await tryItems(fb.items, state.fb, 1);
+      if (r.ok) return;
+    }
+    if (!n) { showIdle("No content scheduled"); return; }
+    const waitingCapture = main.captureSkips || state.items.every((x) => x.type === "capture");
+    showIdle(main.offlineSkips ? "Waiting for internet" : waitingCapture ? "Waiting for the capture input" : "All items failed — retrying shortly");
+    if (!state.following) state.timer = setTimeout(() => advance(), main.offlineSkips ? 20000 : waitingCapture ? 15000 : 30000);
   } finally {
     state.advancing = false;
   }
@@ -380,7 +404,11 @@ function heartbeat() {
     state: state.idle ? "idle" : c ? "playing" : "starting",
     item: c ? { id: c.item.id, type: c.item.type, title: c.item.title, index: state.index, count: state.items.length,
       started_at: state.itemStartedAt, duration: c.item.duration, media_id: c.item.media?.id } : null,
-    playlist: state.manifest?.playlist || null, manifest_version: state.manifest?.version,
+    // while the playlist on air cannot play, the TV shows the schedule's fallback: report that one
+    playlist: state.fb && state.manifest?.fallback?.playlist
+      ? { ...state.manifest.fallback.playlist, fallback_for: state.manifest?.playlist?.name || null }
+      : state.manifest?.playlist || null,
+    manifest_version: state.manifest?.version,
     pending_update: !!state.pending, uptime: (Date.now() - state.startedAt) / 1000,
     memory: mem, viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
     screen: { w: screen.width, h: screen.height, left: screen.availLeft, top: screen.availTop },

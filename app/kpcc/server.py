@@ -657,7 +657,7 @@ def capture_show(app, req):
     app.capture.stop()  # the TV needs the card for itself
     item = {"type": "capture", "title": f"Capture test · {dev['name']}"[:120], "duration": None, "enabled": True,
             "options": {"device": "" if dev["node"] == "fake" else dev["name"].split(":")[0].strip(), "audio": d.get("audio", True) is not False,
-                        "skip_black": False, "fit": d.get("fit") or "contain", "frame": "full",
+                        "skip_black": True, "fit": d.get("fit") or "contain", "frame": "full",
                         "rotate": d.get("rotate") or 0, "crop": "auto" if d.get("crop") == "auto" else "none"}}
     pid = app.db.get_setting("capture_test_playlist_id")
     if pid and app.db.one("SELECT 1 FROM playlists WHERE id=?", (pid,)):

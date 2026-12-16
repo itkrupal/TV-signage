@@ -382,6 +382,28 @@ class BackendTest(unittest.TestCase):
         st, _, _ = self.c.req("GET", "/api/capture/probe?node=/dev/nothing")
         self.assertEqual(st, 404)
 
+    def test_fallback_playlist(self):
+        """When the playlist on air cannot play, the manifest offers the next rule down of the schedule."""
+        _, img, _ = self.upload("fb.png", png_bytes())
+        mk = lambda name, items: self.c.req("POST", "/api/playlists", {"name": name, "items": items})[1]
+        default = mk("Default", [{"type": "image", "media_id": img["id"]}])
+        slot = mk("Slot", [{"type": "image", "media_id": img["id"]}])
+        cap = mk("Capture", [{"type": "capture", "options": {}}])
+        self.c.req("PUT", "/api/screens/1", {"default_playlist_id": default["id"]})
+        m = self.app.manifest.build(1)
+        self.assertIsNone(m["fallback"])  # the default playlist has nothing below it
+        st, sc, _ = self.c.req("POST", "/api/schedules", {"name": "All day", "playlist_id": slot["id"], "days": "1111111",
+                                                          "start_time": "00:00", "end_time": "00:00"})
+        self.assertEqual(st, 200, sc)
+        self.assertEqual(self.app.manifest.build(1)["fallback"]["playlist"]["id"], default["id"])  # slot -> default
+        self.c.req("POST", "/api/screens/1/override", {"playlist_id": cap["id"], "minutes": 5})
+        m = self.app.manifest.build(1)
+        self.assertEqual(m["playlist"]["id"], cap["id"])
+        self.assertEqual(m["fallback"]["playlist"]["id"], slot["id"])  # override -> the time slot on now
+        self.assertTrue(all(str(i["id"]).startswith("fb:") for i in m["fallback"]["items"]))
+        self.c.req("DELETE", "/api/screens/1/override")
+        self.c.req("DELETE", f"/api/schedules/{sc['id']}")
+
     def test_youtube_channel_handles(self):
         """@handle links become the channel's permanent live link; the live list parses YouTube's page (no network here)."""
         from unittest import mock

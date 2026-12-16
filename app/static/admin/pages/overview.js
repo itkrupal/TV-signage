@@ -107,7 +107,7 @@ function ScreenCard({ s }) {
             <b>${item?.title || (st.playback === "stopped" ? "Player stopped" : "Waiting for player…")}</b>
             ${item?.duration ? html`<div class="progress"><i style=${`width:${pct}%`}/></div>` : null}</div></div>
         <div class="facts">
-          <div><span>Playlist</span><b>${s.playlist?.name || "—"}</b></div>
+          <div><span>Playlist</span><b>${hb?.playlist?.fallback_for ? html`${hb.playlist.name} <span class="muted small">(instead of ${hb.playlist.fallback_for}, which cannot play now)</span>` : s.playlist?.name || "—"}</b></div>
           <div><span>Why it plays</span><b>${{ override: "Switched manually", schedule: `Time slot “${s.source?.schedule?.name}”`, "screen-default": "Screen default", "global-default": "Global default", none: "Nothing assigned" }[s.source?.reason] || "—"}</b></div>
           <div><span>Display output</span><b>${t.ok ? `${t.width}×${t.height} · ${t.mode?.refresh ? Math.round(t.mode.refresh) : "?"} Hz` : "—"}</b></div>
           <div><span>Player viewport</span><b>${vp ? `${vp.w}×${vp.h}${vp.dpr !== 1 ? ` (×${vp.dpr})` : ""}` : "—"}</b></div>
