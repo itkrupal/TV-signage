@@ -562,3 +562,15 @@ pre.raw { background: #0e1117; color: #d1d5e0; padding: 14px; border-radius: 10p
 .vol-row input[type=range] { flex: 1; accent-color: var(--accent); min-width: 0; }
 .vol-row.off { opacity: .45; }
 .vol-val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* world clock: analog face picker */
+.face-picker.kp-stage { height: auto; overflow: visible; container-type: normal; }
+.face-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; padding: 10px; border-radius: 12px;
+  background: var(--bg); container-type: normal; }
+.face-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: 10px; cursor: pointer;
+  border: 2px solid transparent; background: rgba(255,255,255,.04); color: var(--fg); font: inherit; font-size: 12px; }
+.face-tile:hover { background: rgba(255,255,255,.09); }
+.face-tile.on { border-color: var(--accent); background: rgba(255,255,255,.1); }
+.face-tile .face-svg { width: 84px; height: 84px; display: block; }
+.face-tile .face-svg svg { width: 100%; height: 100%; overflow: visible; }
+.face-tile b { font-weight: 600; }

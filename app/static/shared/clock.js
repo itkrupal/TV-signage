@@ -1,6 +1,8 @@
 // KPCC Signage — world clock renderer (shared by the player and admin previews).
 // Uses Intl with IANA zones: works offline, DST handled by the browser's tz database.
 
+import { dialSVG } from "./dials.js";
+
 const fmtCache = new Map();
 function fmt(tz, opts) {
   const key = tz + JSON.stringify(opts);
@@ -80,18 +82,6 @@ function gridCols(n, w, h) {
   return 4;
 }
 
-function analogSVG() {
-  let ticks = "";
-  for (let i = 0; i < 60; i++) {
-    const major = i % 5 === 0;
-    const a = (i * 6 * Math.PI) / 180, r1 = major ? 84 : 89, r2 = 94;
-    ticks += `<line class="tick${major ? " major" : ""}" x1="${100 + r1 * Math.sin(a)}" y1="${100 - r1 * Math.cos(a)}" x2="${100 + r2 * Math.sin(a)}" y2="${100 - r2 * Math.cos(a)}"/>`;
-  }
-  return `<svg viewBox="0 0 200 200"><circle class="face" cx="100" cy="100" r="98"/>${ticks}
-    <line class="h" x1="100" y1="100" x2="100" y2="52"/><line class="m" x1="100" y1="100" x2="100" y2="24"/>
-    <line class="s" x1="100" y1="114" x2="100" y2="18"/><circle class="hub" cx="100" cy="100" r="4"/></svg>`;
-}
-
 /**
  * Render a clock board into `host`. Returns { dispose() }.
  * opts: { panel: bool (compact list for split layout), maxCities, theme, bgUrl }
@@ -147,8 +137,8 @@ export function renderClockBoard(host, board, opts = {}) {
   } else if (layout === "analog") {
     const acols = cities.length <= 4 ? cities.length : Math.ceil(cities.length / 2);
     root.style.setProperty("--cols", Math.max(1, acols));
-    root.style.setProperty("--dial", cities.length <= 4 ? "38cqmin" : "30cqmin");
-    html += `<div class="kc-analog">${cities.map((c, i) => `<div class="kc-dial" data-a="${i}">${analogSVG()}
+    root.style.setProperty("--dial", cities.length <= 2 ? "60cqmin" : cities.length <= 4 ? "46cqmin" : "32cqmin");
+    html += `<div class="kc-analog">${cities.map((c, i) => `<div class="kc-dial" data-a="${i}">${dialSVG(s.face, s.numerals)}
       <div class="city">${cityName(c)}</div><div class="digi"><span data-t="${i}"></span> · <span data-d="${i}"></span></div></div>`).join("")}</div>`;
   }
   root.innerHTML = html;
@@ -198,11 +188,13 @@ export function renderClockBoard(host, board, opts = {}) {
     for (const el of nodes.a) {
       const p = parts[+el.dataset.a];
       const sec = p.s, min = p.mi + sec / 60, hr = (p.h % 12) + min / 60;
-      el.querySelector(".h").setAttribute("transform", `rotate(${hr * 30} 100 100)`);
+      el.querySelector(".h")?.setAttribute("transform", `rotate(${hr * 30} 100 100)`);
       el.querySelector(".m").setAttribute("transform", `rotate(${min * 6} 100 100)`);
       const sh = el.querySelector(".s");
       if (s.show_seconds === false && layout === "analog") sh.style.display = "none";
       sh.setAttribute("transform", `rotate(${sec * 6} 100 100)`);
+      const dw = el.querySelector(".dw");
+      if (dw) set(dw, "dw", String(p.d));
     }
   }
 

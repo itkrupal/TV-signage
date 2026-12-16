@@ -2,12 +2,30 @@ import { html, useState, useEffect, useRef, useMemo, useApi, GET, POST, PUT, DEL
   Select, Field, Input, Toggle, Modal, Empty, toast, confirmDialog } from "../lib.js";
 import { renderClockBoard, flagEmoji, offsetMinutes } from "/static/shared/clock.js";
 import { MediaPicker } from "./media.js";
+import { dialSVG, FACES, NUMERALS } from "/static/shared/dials.js";
 
 const LAYOUTS = [["grid", "Cards grid"], ["hero", "Headquarters focus"], ["list", "Departure-board list"], ["analog", "Analog dials"]];
 const DATE_FORMATS = [["long", "Monday, 24 November 2026"], ["medium", "Mon, 24 Nov 2026"], ["short", "24/11/2026"], ["us", "Mon, 11/24/2026"], ["iso", "2026-11-24"], ["none", "Don't show date"]];
 const THEMES = [["elegant-clock", "Elegant (gold on black)"], ["corporate-dark", "Corporate dark"], ["premium-light", "Premium light"],
   ["minimal-black", "Minimal black"], ["modern-gradient", "Modern gradient"], ["inherit", "Same as screen theme"]];
 const GRADIENTS = [["aurora", "Aurora"], ["midnight", "Midnight"], ["ocean", "Ocean"], ["sunset", "Sunset"], ["graphite", "Graphite"], ["ivory", "Ivory"]];
+
+// Visual picker for the analog dial design: every face drawn at 10:10 in the board's theme.
+function FacePicker({ value, numerals, theme, onChange }) {
+  const box = useRef(null);
+  // same markup for the same numerals, so re-renders don't replace the SVGs (and reset the hands)
+  const svgs = useMemo(() => Object.fromEntries(FACES.map(([id]) => [id, dialSVG(id, numerals)])), [numerals]);
+  useEffect(() => {
+    box.current?.querySelectorAll(".face-tile").forEach((t) => {
+      const set = (c, deg) => t.querySelector(c)?.setAttribute("transform", `rotate(${deg} 100 100)`);
+      set(".h", 305); set(".m", 60); set(".s", 210);
+      const dw = t.querySelector(".dw"); if (dw) dw.textContent = String(new Date().getDate());
+    });
+  });
+  return html`<div class="face-picker kp-stage theme-${theme === "inherit" ? "corporate-dark" : theme}" ref=${box}>
+    ${FACES.map(([id, label, hint]) => html`<button type="button" class="face-tile ${value === id ? "on" : ""}" title=${hint} onClick=${() => onChange(id)}>
+      <span class="face-svg" dangerouslySetInnerHTML=${{ __html: svgs[id] }}/><b>${label}</b></button>`)}</div>`;
+}
 
 export function ClockPreview({ board, theme = "corporate-dark" }) {
   const host = useRef(null);
@@ -94,6 +112,10 @@ function BoardEditor({ id, onChanged, onDeleted }) {
           <${Field} label="Title shown on screen"><${Input} value=${s.title} placeholder="e.g. Our Global Offices" onInput=${(v) => setS({ title: v })}/></${Field}>
           <${Field} label="Subtitle"><${Input} value=${s.subtitle} placeholder="Optional" onInput=${(v) => setS({ subtitle: v })}/></${Field}>
           <${Field} label="Layout"><${Select} value=${s.layout} options=${LAYOUTS} onChange=${(v) => setS({ layout: v })}/></${Field}>
+          ${s.layout === "analog" ? html`
+            <${Field} label="Clock face" hint=${(FACES.find((f) => f[0] === (s.face || "modern")) || FACES[0])[2]}>
+              <${FacePicker} value=${s.face || "modern"} numerals=${s.numerals || "auto"} theme=${s.theme} onChange=${(v) => setS({ face: v })}/></${Field}>
+            <${Field} label="Numerals"><${Select} value=${s.numerals || "auto"} options=${NUMERALS} onChange=${(v) => setS({ numerals: v })}/></${Field}>` : null}
           <div class="form cols2">
             <${Field} label="Time format"><div class="seg"><button class=${!s.hour12 ? "on" : ""} onClick=${() => setS({ hour12: false })}>24-hour</button>
               <button class=${s.hour12 ? "on" : ""} onClick=${() => setS({ hour12: true })}>12-hour</button></div></${Field}>

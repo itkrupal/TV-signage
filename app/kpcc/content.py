@@ -20,6 +20,9 @@ THEMES = ("corporate-dark", "premium-light", "minimal-black", "modern-gradient",
 FITS = ("contain", "cover", "stretch")
 CLOCK_LAYOUTS = ("grid", "hero", "list", "analog")
 DATE_FORMATS = ("long", "medium", "short", "us", "iso", "none")
+# analog dial designs (static/shared/dials.js) and the numerals shown on them
+CLOCK_FACES = ("modern", "heritage", "classic", "midnight", "bold", "soft", "minimal")
+CLOCK_NUMERALS = ("auto", "roman", "arabic", "quarters", "none")
 
 SCREEN_DEFAULTS = {
     "theme": "corporate-dark",
@@ -58,6 +61,8 @@ BOARD_DEFAULTS = {
     "show_offset": True,
     "show_daynight": True,
     "home_index": 0,
+    "face": "modern",
+    "numerals": "auto",
 }
 
 ITEM_OPTION_DEFAULTS = {
@@ -270,6 +275,10 @@ class Content:
                 raise HTTPError(400, "Unknown date format")
             if s["theme"] not in THEMES + ("inherit",):
                 raise HTTPError(400, "Unknown theme")
+            if s["face"] not in CLOCK_FACES:
+                raise HTTPError(400, "Unknown clock face")
+            if s["numerals"] not in CLOCK_NUMERALS:
+                raise HTTPError(400, "Unknown numerals style")
             s["font_scale"] = _num(s["font_scale"], "Font size", 0.5, 2.0, False)
             s["hour12"], s["show_seconds"] = bool(s["hour12"]), bool(s["show_seconds"])
             s["title"] = str(s.get("title") or "")[:80]

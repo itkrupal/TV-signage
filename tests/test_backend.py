@@ -205,6 +205,17 @@ class BackendTest(unittest.TestCase):
         st, _, _ = self.c.req("POST", "/api/clocks", {"name": "Bad", "cities": [{"name": "X", "tz": "Mars/Olympus"}]})
         self.assertEqual(st, 400)
 
+    def test_clock_face_and_numerals(self):
+        board = self.make_board()
+        self.assertEqual((board["settings"]["face"], board["settings"]["numerals"]), ("modern", "auto"))
+        st, b, _ = self.c.req("PUT", f"/api/clocks/{board['id']}",
+                              {"settings": {**board["settings"], "layout": "analog", "face": "heritage", "numerals": "arabic"}})
+        self.assertEqual(st, 200, b)
+        self.assertEqual((b["settings"]["face"], b["settings"]["numerals"]), ("heritage", "arabic"))
+        for bad in ({"face": "nope"}, {"numerals": "klingon"}):
+            st, _, _ = self.c.req("PUT", f"/api/clocks/{board['id']}", {"settings": {**board["settings"], **bad}})
+            self.assertEqual(st, 400, bad)
+
     def test_playlist_crud_and_manifest(self):
         board = self.make_board()
         _, img, _ = self.upload("pl.png", png_bytes())
